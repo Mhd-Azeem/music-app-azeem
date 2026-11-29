@@ -7,7 +7,9 @@ import com.wavelength.music.data.remote.lrclib.LrcLibApiService
 import com.wavelength.music.data.remote.lrclib.LrcLibResponseDto
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.text.Normalizer
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 @Singleton
 data class LyricsSongCandidate(
@@ -28,20 +30,18 @@ class LyricsRepository @Inject constructor(
         durationSeconds: Int
     ): Result<List<LyricLine>> = runCatching {
         val cleanTitle = cleanTitle(trackName)
-        val primaryArtist = artistName
-            .split(',', '&', ';')
-            .firstOrNull()
-            ?.replace(Regex("\\b(feat\\.?|ft\\.?).*", RegexOption.IGNORE_CASE), "")
-            ?.trim()
-            .orEmpty()
-        val cacheKey = "${normalize(cleanTitle)}|${normalize(primaryArtist)}|${durationSeconds.coerceAtLeast(0)}"
+        val artists = splitArtists(artistName)
+        val cacheKey = listOf(
+            normalize(cleanTitle), artists.map(::normalize).sorted().joinToString(","),
+            normalize(albumName), durationSeconds.toString()
+        ).joinToString("|")
 
         lyricsCache.getOrPut(
             key = cacheKey,
             freshForMs = TimeUnit.HOURS.toMillis(24),
             staleForMs = TimeUnit.DAYS.toMillis(7)
         ) {
-            fetchLyrics(cleanTitle, primaryArtist, albumName, durationSeconds)
+            fetchLyrics(cleanTitle, artists, albumName, durationSeconds)
         }
     }
 
@@ -76,10 +76,15 @@ class LyricsRepository @Inject constructor(
 
     private suspend fun fetchLyrics(
         cleanTitle: String,
-        primaryArtist: String,
+        artists: List<String>,
         albumName: String,
         durationSeconds: Int
     ): List<LyricLine> {
+        val primaryArtist = artists.firstOrNull()
+            ?: throw NoSuchElementException("No lyrics found for this track")
+        val artistKeys = artists.map(::normalize).filter { it.isNotEmpty() }.toSet()
+        val titleKey = normalize(cleanTitle)
+        val albumKey = normalize(albumName)
         val candidates = mutableListOf<LrcLibResponseDto>()
 
         // 1) Best exact match: include duration only when it is actually useful.
@@ -123,55 +128,41 @@ class LyricsRepository @Inject constructor(
             }
         }
 
-        candidates += (searchMatches + freeTextMatches)
-            .distinctBy { it.id ?: (normalize(it.trackName.orEmpty()) + "|" + normalize(it.artistName.orEmpty())) }
-            .sortedByDescending { scoreMatch(it, cleanTitle, primaryArtist, durationSeconds) }
+        candidates += searchMatches + freeTextMatches
 
-        val best = candidates.firstOrNull {
-            !it.syncedLyrics.isNullOrBlank() || !it.plainLyrics.isNullOrBlank()
-        } ?: throw Exception("No lyrics found for this track")
-
-        val synced = best.syncedLyrics
-        if (!synced.isNullOrBlank()) {
-            val parsed = parseLrc(synced)
-            if (parsed.isNotEmpty()) return parsed
-        }
-
-        val plain = best.plainLyrics
-        if (!plain.isNullOrBlank()) {
-            // Static fallback: preserve every line so users still get lyrics when LRCLIB has no
-            // timestamps. Long.MAX_VALUE keeps the existing synced highlighter from auto-advancing.
-            return plain.lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .map { LyricLine(Long.MAX_VALUE, it) }
-                .toList()
-        }
-
-        throw Exception("No lyrics found for this track")
+        return candidates.asSequence()
+            .filter { item ->
+                titleKey.isNotEmpty() && normalize(cleanTitle(item.trackName.orEmpty())) == titleKey &&
+                    splitArtists(item.artistName.orEmpty()).any { normalize(it) in artistKeys } &&
+                    (durationSeconds < 30 || item.duration == null || abs(item.duration - durationSeconds) <= 5)
+            }
+            .sortedWith(
+                compareByDescending<LrcLibResponseDto> { albumKey.isNotEmpty() && normalize(it.albumName.orEmpty()) == albumKey }
+                    .thenByDescending { !it.syncedLyrics.isNullOrBlank() }
+                    .thenBy { if (durationSeconds >= 30 && it.duration != null) abs(it.duration - durationSeconds) else Double.MAX_VALUE }
+            )
+            .distinct()
+            .mapNotNull { item ->
+                val synced = item.syncedLyrics?.let(::parseLrc).orEmpty()
+                synced.takeIf { it.isNotEmpty() } ?: item.plainLyrics?.lineSequence()
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.map { LyricLine(Long.MAX_VALUE, it) }
+                    ?.toList()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+            .firstOrNull() ?: throw NoSuchElementException("No lyrics found for this track")
     }
 
-    private fun scoreMatch(
-        item: LrcLibResponseDto,
-        title: String,
-        artist: String,
-        durationSeconds: Int
-    ): Int {
-        var score = 0
-        if (normalize(item.trackName.orEmpty()) == normalize(title)) score += 100
-        if (normalize(item.artistName.orEmpty()).contains(normalize(artist))) score += 40
-        if (durationSeconds >= 30 && item.duration != null &&
-            kotlin.math.abs(item.duration - durationSeconds) <= 3.0
-        ) score += 30
-        if (!item.syncedLyrics.isNullOrBlank()) score += 20
-        if (!item.plainLyrics.isNullOrBlank()) score += 10
-        return score
-    }
+    private fun splitArtists(value: String): List<String> = value
+        .split(Regex("""[,;&]|\b(?:feat|ft)\.?\s+""", RegexOption.IGNORE_CASE))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
 
     private fun cleanTitle(raw: String): String = raw
-        .replace(Regex("\\([^)]*(from|soundtrack|version|remix|mix|edit|single|ost)[^)]*\\)", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("\\[[^]]*(from|soundtrack|version|remix|mix|edit|single|ost)[^]]*]", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("\\s*[-–—:]\\s*(from|soundtrack|ost|single|version|remix|mix|edit).*", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("\\(\\s*(from|soundtrack|single|ost)\\b[^)]*\\)", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("\\[\\s*(from|soundtrack|single|ost)\\b[^]]*]", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("\\s*[-–—:]\\s*(from|soundtrack|ost|single)\\b.*", RegexOption.IGNORE_CASE), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
 
@@ -179,12 +170,12 @@ class LyricsRepository @Inject constructor(
         .lowercase()
         .replace(Regex("\\[[^]]*]"), " ")
         .replace("&", " and ")
-        .replace(Regex("[^a-z0-9\\p{L}]+"), " ")
+        .replace(Regex("[^\\p{N}\\p{L}\\p{M}]+"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
 
-    private fun normalize(value: String): String = value
+    private fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFC)
         .lowercase()
         .replace("&", "and")
-        .replace(Regex("[^a-z0-9\\p{L}]+"), "")
+        .replace(Regex("[^\\p{N}\\p{L}\\p{M}]+"), "")
 }
