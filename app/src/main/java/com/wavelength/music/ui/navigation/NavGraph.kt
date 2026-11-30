@@ -201,8 +201,8 @@ fun WavelengthNavHost() {
                             labels = bottomNavScreens.map { navLabelFor(it) },
                             onSelect = { index, tapped ->
                                 val screen = bottomNavScreens[index]
-                                if (tapped && screen == Screen.Search && currentRoute == screen.route) {
-                                    searchFocusRequestSequence++
+                                if (currentRoute == screen.route) {
+                                    if (tapped && screen == Screen.Search) searchFocusRequestSequence++
                                 } else {
                                     navController.navigate(screen.route) {
                                         popUpTo(navController.graph.startDestinationId) {
@@ -278,10 +278,12 @@ fun WavelengthNavHost() {
                             }
                         },
                         onSwipeToSearch = {
-                            navController.navigate(Screen.Search.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            if (navController.currentDestination?.route != Screen.Search.route) {
+                                navController.navigate(Screen.Search.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    launchSingleTop = true
+                                    restoreState = minimal
+                                }
                             }
                         }
                     )
@@ -296,17 +298,21 @@ fun WavelengthNavHost() {
                             navController.navigate(Screen.Genre.createRoute(album, album))
                         },
                         onSwipeToLibrary = {
-                            navController.navigate(Screen.Library.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            if (navController.currentDestination?.route != Screen.Library.route) {
+                                navController.navigate(Screen.Library.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    launchSingleTop = true
+                                    restoreState = minimal
+                                }
                             }
                         },
                         onSwipeToHome = {
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            if (navController.currentDestination?.route != Screen.Home.route) {
+                                navController.navigate(Screen.Home.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    launchSingleTop = true
+                                    restoreState = minimal
+                                }
                             }
                         }
                     )
@@ -323,10 +329,12 @@ fun WavelengthNavHost() {
                             navController.navigate(Screen.Genre.createRoute(album, album))
                         },
                         onSwipeToSearch = {
-                            navController.navigate(Screen.Search.route) {
-                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                            if (navController.currentDestination?.route != Screen.Search.route) {
+                                navController.navigate(Screen.Search.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    launchSingleTop = true
+                                    restoreState = minimal
+                                }
                             }
                         }
                     )

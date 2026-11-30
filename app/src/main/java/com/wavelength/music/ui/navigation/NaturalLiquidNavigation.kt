@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -39,13 +40,16 @@ internal fun NaturalLiquidNavigation(
 ) {
     if (icons.isEmpty()) return
     val currentSelect by rememberUpdatedState(onSelect)
+    val latestSelected by rememberUpdatedState(selectedIndex)
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
     val colors = MaterialTheme.colorScheme
     var dragging by remember { mutableStateOf(false) }
     var target by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     LaunchedEffect(selectedIndex) { if (!dragging) target = selectedIndex.toFloat() }
-    val position by animateFloatAsState(target, if (dragging) snap() else spring(dampingRatio = .82f, stiffness = Spring.StiffnessMediumLow), label = "Liquid position")
+    val settledPosition by animateFloatAsState(target, if (dragging) snap() else tween(240, easing = FastOutSlowInEasing), label = "Liquid position")
+    val position = if (dragging) target else settledPosition
+    val latestPosition by rememberUpdatedState(position)
     val stretch by animateFloatAsState(if (dragging) 1.09f else 1f, spring(dampingRatio = .65f), label = "Liquid stretch")
     Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 360.dp).fillMaxWidth().height(64.dp)
@@ -56,8 +60,7 @@ internal fun NaturalLiquidNavigation(
             val step = with(LocalDensity.current) { itemWidth.toPx() }.coerceAtLeast(1f)
             val visualIndex = liquidNavIndex(position, icons.size)
             val shader = remember { if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(LENS_SHADER) }.getOrNull() else null }
-            Box(Modifier.offset(x = itemWidth * position.coerceIn(0f, (icons.size - 1).toFloat()))
-                .width(itemWidth).fillMaxHeight().graphicsLayer { scaleX = stretch; scaleY = 1f - (stretch - 1f) * .45f }
+            Box(Modifier.width(itemWidth).fillMaxHeight().graphicsLayer { translationX = itemWidth.toPx() * (if (dragging) target else settledPosition).coerceIn(0f, (icons.size - 1).toFloat()); scaleX = stretch; scaleY = 1f - (stretch - 1f) * .45f }
                 .clip(shape)) {
                 Canvas(Modifier.fillMaxSize()) {
                     val corner = CornerRadius(size.height / 2)
@@ -73,12 +76,12 @@ internal fun NaturalLiquidNavigation(
             }
             Row(Modifier.fillMaxSize().pointerInput(step, icons.size) {
                 detectHorizontalDragGestures(
-                    onDragStart = { dragging = true; target = position },
-                    onDragCancel = { dragging = false; target = selectedIndex.toFloat() },
+                    onDragStart = { target = latestPosition; dragging = true },
+                    onDragCancel = { dragging = false; target = latestSelected.toFloat() },
                     onDragEnd = {
                         val next = liquidNavIndex(target, icons.size)
                         dragging = false; target = next.toFloat()
-                        currentSelect(next, false)
+                        if (next != latestSelected) currentSelect(next, false)
                     }
                 ) { change, delta ->
                     change.consume()

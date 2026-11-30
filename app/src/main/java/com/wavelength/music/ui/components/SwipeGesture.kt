@@ -3,6 +3,8 @@ package com.wavelength.music.ui.components
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 
 /** Tracks a single continuous vertical drag and fires at most once per gesture, once the
@@ -52,33 +54,23 @@ fun Modifier.swipeHorizontal(
     thresholdPx: Float,
     onSwipeLeft: (() -> Unit)? = null,
     onSwipeRight: (() -> Unit)? = null
-): Modifier = this.pointerInput(onSwipeLeft, onSwipeRight, thresholdPx) {
-    var totalDrag = 0f
-    var fired = false
-    detectHorizontalDragGestures(
-        onDragStart = {
-            totalDrag = 0f
-            fired = false
-        },
-        onDragEnd = {
-            totalDrag = 0f
-            fired = false
-        },
-        onDragCancel = {
-            totalDrag = 0f
-            fired = false
-        }
-    ) { change, dragAmount ->
-        change.consume()
-        totalDrag += dragAmount
-        if (!fired) {
-            if (onSwipeLeft != null && totalDrag < -thresholdPx) {
-                fired = true
-                onSwipeLeft()
-            } else if (onSwipeRight != null && totalDrag > thresholdPx) {
-                fired = true
-                onSwipeRight()
-            }
+): Modifier = composed {
+    val left = rememberUpdatedState(onSwipeLeft)
+    val right = rememberUpdatedState(onSwipeRight)
+    pointerInput(thresholdPx, onSwipeLeft != null, onSwipeRight != null) {
+        var totalDrag = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { totalDrag = 0f },
+            onDragEnd = {
+                val distance = totalDrag
+                totalDrag = 0f
+                if (distance < -thresholdPx) left.value?.invoke()
+                else if (distance > thresholdPx) right.value?.invoke()
+            },
+            onDragCancel = { totalDrag = 0f }
+        ) { change, amount ->
+            change.consume()
+            totalDrag += amount
         }
     }
 }
