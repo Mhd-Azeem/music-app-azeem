@@ -12,6 +12,9 @@ interface PlaylistDao {
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
+    @Query("UPDATE playlists SET name = :name WHERE id = :playlistId AND name NOT LIKE '★ Favorite Album · %'")
+    suspend fun renamePlaylist(playlistId: Long, name: String): Int
+
     @Query("DELETE FROM playlists WHERE id = :playlistId")
     suspend fun deletePlaylist(playlistId: Long)
 

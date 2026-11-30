@@ -37,6 +37,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
+import com.wavelength.music.ui.playlist.CreatePlaylistDialog as PlaylistNameDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -389,7 +391,8 @@ fun LibraryScreen(
                         onPlaylistClick = onPlaylistClick,
                         onFolderClick = { folderId -> currentFolderId = folderId },
                         onBackFromFolder = { currentFolderId = null },
-                        onDelete = viewModel::deletePlaylist
+                        onDelete = viewModel::deletePlaylist,
+                        onRename = viewModel::renamePlaylist
                     )
                     3 -> when {
                         !hasPermission -> PermissionPrompt { permissionLauncher.launch(audioPermission) }
@@ -579,8 +582,20 @@ private fun PlaylistList(
     onPlaylistClick: (Long) -> Unit,
     onFolderClick: (Long) -> Unit,
     onBackFromFolder: () -> Unit,
-    onDelete: (Long) -> Unit
+    onDelete: (Long) -> Unit,
+    onRename: (Long, String) -> Unit
 ) {
+    var renameTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var deleteTarget by remember { mutableStateOf<PlaylistSummary?>(null) }
+    renameTarget?.let { item ->
+        PlaylistNameDialog(onDismiss = { renameTarget = null }, onCreate = { onRename(item.id, it) }, title = "Rename playlist or folder", initialName = item.name, confirmLabel = "Save")
+    }
+    deleteTarget?.let { item ->
+        AlertDialog(onDismissRequest = { deleteTarget = null }, title = { Text("Delete ${if (item.isFolder) "folder" else "playlist"}?") },
+            text = { Text(if (item.isFolder) "Playlists inside will move to the main list." else "Only the playlist will be removed. Songs and downloads will remain.") },
+            confirmButton = { TextButton(onClick = { onDelete(item.id); deleteTarget = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
+    }
     val visible = playlists.filter { it.parentFolderId == currentFolderId }
     Column(modifier = Modifier.fillMaxSize()) {
         if (currentFolderId != null) {
@@ -644,11 +659,14 @@ private fun PlaylistList(
                                 )
                             }
                         }
-                        IconButton(onClick = { onDelete(playlist.id) }) {
+                        if (!playlist.name.startsWith("★ Favorite Album · ")) {
+                        TextButton(onClick = { renameTarget = playlist }) { Text("Rename") }
+                        IconButton(onClick = { deleteTarget = playlist }) {
                             Icon(
                                 Icons.Filled.Delete,
                                 contentDescription = if (playlist.isFolder) "Delete folder" else "Delete playlist"
                             )
+                        }
                         }
                     }
                 }

@@ -14,9 +14,11 @@ import androidx.compose.runtime.setValue
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
-    title: String = "New playlist"
+    title: String = "New playlist",
+    initialName: String = "",
+    confirmLabel: String = "Create"
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initialName) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -26,11 +28,14 @@ fun CreatePlaylistDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("Name") }
+                label = { Text("Name") },
+                isError = name.isNotEmpty() && name.isBlank(),
+                supportingText = { if (name.isBlank()) Text("Enter a playlist name") }
             )
         },
         confirmButton = {
             TextButton(
+                enabled = name.isNotBlank() && !name.trim().startsWith("★ Favorite Album · "),
                 onClick = {
                     if (name.isNotBlank()) {
                         onCreate(name.trim())
@@ -38,7 +43,7 @@ fun CreatePlaylistDialog(
                     }
                 }
             ) {
-                Text("Create")
+                Text(confirmLabel)
             }
         },
         dismissButton = {

@@ -101,6 +101,10 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { repository.movePlaylistToFolder(playlistId, folderId) }
     }
 
+    fun renamePlaylist(playlistId: Long, name: String) {
+        viewModelScope.launch { repository.renamePlaylist(playlistId, name) }
+    }
+
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch { repository.deletePlaylist(playlistId) }
     }

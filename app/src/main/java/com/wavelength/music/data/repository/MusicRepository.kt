@@ -266,6 +266,12 @@ class MusicRepository @Inject constructor(
         playlistDao.deletePlaylist(playlistId)
     }
 
+    suspend fun renamePlaylist(playlistId: Long, name: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isBlank() || trimmed.startsWith("★ Favorite Album · ")) return false
+        return playlistDao.renamePlaylist(playlistId, trimmed) > 0
+    }
+
     suspend fun getPlaylistName(playlistId: Long): String? = playlistDao.getPlaylist(playlistId)?.name
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Track>> =

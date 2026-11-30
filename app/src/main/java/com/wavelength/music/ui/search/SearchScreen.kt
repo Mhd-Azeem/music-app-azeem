@@ -228,7 +228,7 @@ fun SearchScreen(
                 is ScreenState.Empty -> EmptyView(
                     modifier = Modifier.weight(1f),
                     message = if (selectedLanguage == "All") {
-                        "No songs found for this search."
+                        "No songs found. Try a different song title, artist, or spelling."
                     } else {
                         "No $selectedLanguage songs found. Choose another language or All."
                     }

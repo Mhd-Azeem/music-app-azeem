@@ -107,6 +107,8 @@ fun ActivationScreen(
                     onValueChange = { email = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Gmail address") },
+                    isError = email.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
+                    supportingText = { if (email.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) Text("Enter a valid email address") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                 )
@@ -119,7 +121,7 @@ fun ActivationScreen(
                             viewModel.loginExisting(email)
                         }
                     },
-                    enabled = !isLoading && email.isNotBlank(),
+                    enabled = !isLoading && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (isLoading) {
