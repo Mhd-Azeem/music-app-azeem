@@ -3,6 +3,14 @@ package com.wavelength.music.ui.radio
 import android.content.ActivityNotFoundException
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import com.wavelength.music.ui.components.LogoFillRefreshIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.ComponentName
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -101,6 +109,7 @@ internal fun ExperienceSwitcher(
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RadioScreen(
     onOpenMusic: () -> Unit,
@@ -115,6 +124,9 @@ internal fun RadioScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var expandedPlayer by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val refreshState = rememberPullToRefreshState()
+    val refreshScope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
     val search = query.trim()
     val matching = remember(search) {
         stations.filter { station ->
@@ -246,6 +258,31 @@ internal fun RadioScreen(
                 label = { Text("Search stations") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
             )
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                state = refreshState,
+                onRefresh = {
+                    if (!refreshing) {
+                        refreshing = true
+                        refreshScope.launch {
+                            try {
+                                val saved = withContext(Dispatchers.IO) {
+                                    prefs.getStringSet("favorites", emptySet()).orEmpty().toSet() to
+                                        prefs.getString("recents", "").orEmpty().split(',').filter { it.isNotEmpty() }
+                                }
+                                favorites = saved.first
+                                recents = saved.second
+                            } finally {
+                                refreshing = false
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                indicator = {
+                    LogoFillRefreshIndicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter))
+                }
+            ) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (search.isEmpty()) {
                     stationSection("Favorites", stations.filter { it.id in favorites }, favorites, onFavorite, onListen,
@@ -255,6 +292,7 @@ internal fun RadioScreen(
                 }
                 stationSection(if (search.isEmpty()) "All stations" else "Search results",
                     matching, favorites, onFavorite, onListen, emptyMessage = "No matching stations.")
+            }
             }
         }
     }
