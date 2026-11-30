@@ -6,7 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import com.wavelength.music.ui.components.LogoFillRefreshIndicator
+import com.wavelength.music.ui.components.GlowBounceRefreshIndicator
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -280,7 +280,7 @@ internal fun RadioScreen(
                 },
                 modifier = Modifier.weight(1f),
                 indicator = {
-                    LogoFillRefreshIndicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter))
+                    GlowBounceRefreshIndicator(refreshState, refreshing, Modifier.align(Alignment.TopCenter))
                 }
             ) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
