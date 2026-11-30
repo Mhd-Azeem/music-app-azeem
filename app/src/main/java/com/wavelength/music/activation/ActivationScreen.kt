@@ -1,5 +1,36 @@
 package com.wavelength.music.activation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import com.wavelength.music.ui.components.glowBounceHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,15 +40,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,7 +74,7 @@ fun ActivationScreen(
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     var email by remember(activation.email) { mutableStateOf(activation.email) }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(1) }
     val hasSession = activation.email.isNotBlank()
 
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -70,65 +98,80 @@ fun ActivationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (!hasSession) {
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            selectedTab = 0
-                            viewModel.clearMessage()
-                        },
-                        text = { Text("Register") }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = {
-                            selectedTab = 1
-                            viewModel.clearMessage()
-                        },
-                        text = { Text("Login") }
-                    )
-                }
-
-                Text(
-                    if (selectedTab == 0) {
-                        "Register your Gmail to request access."
-                    } else {
-                        "Already registered? Enter the same Gmail to log in."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Gmail address") },
-                    isError = email.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
-                    supportingText = { if (email.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) Text("Enter a valid email address") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                )
-
-                Button(
-                    onClick = {
-                        if (selectedTab == 0) {
-                            viewModel.requestActivation(email)
-                        } else {
-                            viewModel.loginExisting(email)
-                        }
-                    },
-                    enabled = !isLoading && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator()
-                    } else {
-                        Text(if (selectedTab == 0) "Request Access" else "Login")
+                Text("AzMusic", style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text("Your music. Your world.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterHorizontally))
+                val switchTo: (Int) -> Unit = { next ->
+                    if (!isLoading && next != selectedTab) {
+                        selectedTab = next
+                        viewModel.clearMessage()
                     }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp)
+                    .pointerInput(selectedTab, isLoading) {
+                        var drag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { drag = 0f },
+                            onDragCancel = { drag = 0f },
+                            onDragEnd = {
+                                if (shouldSwitchActivationCard(drag, 48.dp.toPx(), isLoading)) switchTo(1 - selectedTab)
+                            }
+                        ) { change, amount -> change.consume(); drag += amount }
+                    }) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                            .rotate(-6f).clickable(enabled = !isLoading) { switchTo(1 - selectedTab) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Text(if (selectedTab == 1) "Register ↗" else "Login ↗",
+                            modifier = Modifier.padding(16.dp))
+                        Box(Modifier.height(120.dp))
+                    }
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                        transitionSpec = {
+                            val direction = if (targetState == 0) 1 else -1
+                            (slideInHorizontally(tween(320)) { direction * it / 2 } + fadeIn(tween(320)))
+                                .togetherWith(slideOutHorizontally(tween(240)) { -direction * it / 2 } + fadeOut(tween(240)))
+                        },
+                        label = "Activation card"
+                    ) { tab ->
+                        Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (tab == 1) "Login" else "Register", style = MaterialTheme.typography.headlineMedium)
+                                Text(if (tab == 1) "Welcome back. Your music is waiting." else "Request access to your music.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val valid = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+                                OutlinedTextField(
+                                    value = email, onValueChange = { email = it },
+                                    modifier = Modifier.fillMaxWidth(), enabled = !isLoading,
+                                    label = { Text("Gmail address") }, singleLine = true,
+                                    isError = email.isNotBlank() && !valid,
+                                    supportingText = { if (email.isNotBlank() && !valid) Text("Enter a valid email address") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                                )
+                                Button(onClick = {
+                                    if (tab == 0) viewModel.requestActivation(email.trim())
+                                    else viewModel.loginExisting(email.trim())
+                                }, enabled = !isLoading && valid && tab == selectedTab, modifier = Modifier.fillMaxWidth()) {
+                                    if (isLoading) ActivationGlowBounce() else Text(if (tab == 0) "Request access" else "Continue")
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("← Swipe cards to switch →", modifier = Modifier.align(Alignment.CenterHorizontally),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { switchTo(1) }, enabled = !isLoading && selectedTab != 1) { Text("Login") }
+                    TextButton(onClick = { switchTo(0) }, enabled = !isLoading && selectedTab != 0) { Text("Register") }
                 }
             } else {
                 Text(
@@ -160,7 +203,7 @@ fun ActivationScreen(
                             enabled = !isLoading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (isLoading) CircularProgressIndicator() else Text("Refresh status")
+                            if (isLoading) ActivationGlowBounce() else Text("Refresh status")
                         }
                     }
 
@@ -173,7 +216,7 @@ fun ActivationScreen(
                             enabled = !isLoading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            if (isLoading) CircularProgressIndicator() else Text("Request Access Again")
+                            if (isLoading) ActivationGlowBounce() else Text("Request Access Again")
                         }
                     }
                 }
@@ -215,4 +258,27 @@ private fun statusDescription(record: ActivationRecord, remainingDays: Long): St
     ActivationStatus.EXPIRED -> "Your email activation has expired. Request access again to restore online music."
     ActivationStatus.REJECTED -> "Your access request was not approved."
     ActivationStatus.REVOKED -> "This activation has been deactivated."
+}
+
+internal fun shouldSwitchActivationCard(drag: Float, threshold: Float, busy: Boolean): Boolean =
+    !busy && threshold > 0f && kotlin.math.abs(drag) >= threshold
+
+@Composable
+private fun ActivationGlowBounce() {
+    val transition = rememberInfiniteTransition(label = "Activation glow")
+    val phase by transition.animateFloat(0f, 1f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "Phase")
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(72.dp, 26.dp).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+    }) {
+        repeat(3) { index ->
+            val lift = glowBounceHeight(phase, index)
+            val center = Offset(size.width / 2 + (index - 1) * 17.dp.toPx(), size.height * .7f - lift * 9.dp.toPx())
+            val radius = 3.5.dp.toPx()
+            drawCircle(Brush.radialGradient(listOf(color.copy(alpha = .6f), color.copy(alpha = 0f)),
+                center = center, radius = radius * 2.4f), radius = radius * 2.4f, center = center)
+            drawCircle(color, radius, center)
+        }
+    }
 }
