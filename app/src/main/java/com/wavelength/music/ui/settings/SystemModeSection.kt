@@ -27,13 +27,15 @@ import kotlin.math.roundToInt
 internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMode) -> Unit) {
     val minimal = mode == AppExperienceMode.MINIMAL
     val action = if (minimal) "Exit Minimal Mode" else "Enter Minimal Mode"
-    var confirm by remember(mode) { mutableStateOf(false) }
     var offset by remember(mode) { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(0f) }
     val thumbWidth = with(LocalDensity.current) { 56.dp.toPx() }
     val travel = (width - thumbWidth).coerceAtLeast(0f)
     val haptics = LocalHapticFeedback.current
-    val request = { offset = 0f; confirm = true }
+    val request = {
+        offset = 0f
+        onMode(if (minimal) AppExperienceMode.NORMAL else AppExperienceMode.MINIMAL)
+    }
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("System Mode", style = MaterialTheme.typography.titleLarge)
         Text(if (minimal) "Exit Minimal Mode" else "Use Minimal System")
@@ -43,7 +45,7 @@ internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMo
             .background(Color(0xFF350B10)).onSizeChanged { width = it.width.toFloat() }
             .semantics {
                 contentDescription = "Swipe to $action"
-                onClick(label = "Confirm with keyboard or accessibility") { request(); true }
+                onClick(label = "Switch mode") { request(); true }
             }
             .onKeyEvent {
                 if (it.type == KeyEventType.KeyUp && (it.key == Key.Enter || it.key == Key.Spacebar)) {
@@ -69,16 +71,4 @@ internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMo
                 }, contentAlignment = Alignment.Center) { Text("→", color = Color.White) }
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("$action?") },
-        text = { Text(if (minimal)
-            "Your previous appearance settings and visual effects will be restored. Music playback will continue." else
-            "AzMusic will disable advanced themes and visual effects to reduce resource usage. Music playback, playlists, downloads, Up Next, and Live Island will remain available.") },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-        confirmButton = { TextButton(onClick = {
-            confirm = false
-            onMode(if (minimal) AppExperienceMode.NORMAL else AppExperienceMode.MINIMAL)
-        }) { Text(action) } }
-    )
 }

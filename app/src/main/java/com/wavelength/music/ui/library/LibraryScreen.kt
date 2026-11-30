@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -660,7 +661,9 @@ private fun PlaylistList(
                             }
                         }
                         if (!playlist.name.startsWith("★ Favorite Album · ")) {
-                        TextButton(onClick = { renameTarget = playlist }) { Text("Rename") }
+                        IconButton(onClick = { renameTarget = playlist }) {
+                            Icon(Icons.Filled.Edit, contentDescription = if (playlist.isFolder) "Rename folder" else "Rename playlist")
+                        }
                         IconButton(onClick = { deleteTarget = playlist }) {
                             Icon(
                                 Icons.Filled.Delete,
