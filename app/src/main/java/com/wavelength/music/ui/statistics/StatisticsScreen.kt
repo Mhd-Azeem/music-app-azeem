@@ -1,5 +1,6 @@
 package com.wavelength.music.ui.statistics
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,11 @@ fun StatisticsScreen(
     val adminAuthenticated by adminViewModel.isAuthenticated.collectAsStateWithLifecycle()
     val userStats by adminViewModel.userStats.collectAsStateWithLifecycle()
     val adminLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
+    var replayOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (replayOpen) {
+        ReplayPanel(stats.totalPlays, formatDuration(listeningTime.allTimeMs), topArtists.map { it.artistName + " · " + it.playCount + " plays" }, topTracks.map { it.title }, { replayOpen = false })
+        return
+    }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(selectedTab, adminAuthenticated) {
@@ -122,6 +128,7 @@ fun StatisticsScreen(
                 return@Column
             }
 
+            Button(onClick = { replayOpen = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("AzMusic Replay") }
             if (stats.totalPlays == 0 && listeningTime.allTimeMs == 0L) {
                 EmptyView(
                     modifier = Modifier.fillMaxSize(),
@@ -228,4 +235,97 @@ private fun formatDuration(ms: Long): String {
     val hours = totalMinutes / 60L
     val minutes = totalMinutes % 60L
     return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+}
+
+@Composable
+private fun ReplayPanel(plays: Int, duration: String, artists: List<String>, tracks: List<String>, close: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var page by remember { mutableIntStateOf(0) }
+    var theme by remember { mutableIntStateOf(0) }
+    var resolution by remember { mutableIntStateOf(1080) }
+    var busy by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val titles = listOf("Top artists", "Top songs", "Listening time", "Your summary")
+    val rows = when (page) {
+        0 -> artists.take(5)
+        1 -> tracks.take(5)
+        2 -> listOf(duration, "$plays plays")
+        else -> listOf("$plays plays", duration) + tracks.take(1) + artists.take(1)
+    }.ifEmpty { listOf("Not enough listening history yet") }
+    val palettes = listOf(0xff48277d, 0xff25451a, 0xff25466b, 0xff592b35, 0xff12645d, 0xff343434)
+    val names = listOf("Holographic", "Neon", "Glass", "Cinema", "Aurora", "Minimal")
+    Scaffold(topBar = { TopAppBar(title = { Text("AzMusic Replay") }, navigationIcon = { IconButton(onClick = close) { Icon(Icons.Filled.ArrowBack, "Back") } }) }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(palettes[theme]))) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Text("AZMUSIC / REPLAY", color = androidx.compose.ui.graphics.Color.White)
+                        Text(titles[page], style = MaterialTheme.typography.headlineLarge, color = androidx.compose.ui.graphics.Color.White)
+                        rows.forEachIndexed { i, line -> Text(if (page < 2) "${i + 1}. $line" else line, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge) }
+                        Text("All time • Your listening history", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+            item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { page = (page + 3) % 4 }) { Text("Previous") }
+                Button(onClick = { page = (page + 1) % 4 }) { Text("Next") }
+            } }
+            item { TextButton(onClick = { theme = (theme + 1) % names.size }) { Text("Design: ${names[theme]}") } }
+            item { TextButton(onClick = { resolution = when(resolution) { 720 -> 1080; 1080 -> 1440; 1440 -> 2160; else -> 720 } }) { Text("Photo: ${resolution} × ${resolution * 16 / 9}") } }
+            item { Button(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { saveReplayPhoto(context, titles[page], rows, palettes[theme].toInt(), resolution, page < 2) }
+                    }
+                    busy = false
+                    android.widget.Toast.makeText(context, if (result.isSuccess) "Photo saved to Pictures" else "Could not save photo", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }) { Text(if (busy) "Saving…" else "Save photo") } }
+        }
+    }
+}
+
+private fun saveReplayPhoto(context: android.content.Context, title: String, rows: List<String>, color: Int, width: Int, ranked: Boolean) {
+    val height = width * 16 / 9
+    val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), color, 0xff101018.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+        paint.color = android.graphics.Color.WHITE
+        paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        paint.textSize = width * .045f
+        canvas.drawText("AZMUSIC / REPLAY", width * .08f, height * .12f, paint)
+        paint.textSize = width * .085f
+        canvas.drawText(title, width * .08f, height * .24f, paint)
+        rows.forEachIndexed { index, row ->
+            paint.textSize = width * .055f
+            val line = if (ranked) "${index + 1}. $row" else row
+            val fitted = android.text.TextUtils.ellipsize(line, android.text.TextPaint(paint), width * .84f, android.text.TextUtils.TruncateAt.END).toString()
+            canvas.drawText(fitted, width * .08f, height * (.37f + index * .09f), paint)
+        }
+        paint.textSize = width * .035f
+        canvas.drawText("All time • Your listening history", width * .08f, height * .92f, paint)
+        val resolver = context.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "AzMusic-Replay-${System.currentTimeMillis()}.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AzMusic")
+                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Unable to create image")
+        try {
+            resolver.openOutputStream(uri)?.use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) } ?: error("Unable to open image")
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                values.clear()
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
+        } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+    } finally { bitmap.recycle() }
 }
