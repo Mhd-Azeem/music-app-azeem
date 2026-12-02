@@ -10,7 +10,12 @@ fun JioSaavnSongDto.toDomain(): JioSaavnSong = JioSaavnSong(
     durationSeconds = duration ?: 0,
     imageUrl = image.lastOrNull()?.resolvedUrl ?: image.firstOrNull()?.resolvedUrl.orEmpty(),
     streamUrl = downloadUrl.lastOrNull()?.resolvedUrl ?: downloadUrl.firstOrNull()?.resolvedUrl.orEmpty(),
-    language = language.orEmpty().trim().lowercase()
+    language = language.orEmpty().trim().lowercase(),
+    replayCredits = (artists?.primary.orEmpty() + artists?.featured.orEmpty())
+        .ifEmpty { artists?.all.orEmpty() }
+        .filter { !it.name.isNullOrBlank() }
+        .distinctBy { it.id.orEmpty() + it.name }
+        .joinToString("\n") { it.id.orEmpty() + "\t" + it.name.orEmpty().decodeHtmlEntities() }
 )
 
 private fun JioSaavnArtistsDto?.resolveArtistName(): String {

@@ -49,7 +49,7 @@ class StatisticsViewModel @Inject constructor(
             .flowOn(kotlinx.coroutines.Dispatchers.Default)
     fun refreshReplayTime() = listeningTimeRepository.refresh()
     suspend fun replayTrackMetadata(id: String) = repository.replayTrackMetadata(id)
-    suspend fun replayPortrait(name: String) = repository.replayPortrait(name)
+    suspend fun replayPortrait(name: String, id: String) = repository.replayPortrait(name, id)
 
     fun playTrack(queue: List<Track>, index: Int) {
         playerController.playQueue(queue, index)

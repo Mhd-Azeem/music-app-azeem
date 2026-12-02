@@ -9,7 +9,8 @@ data class JioSaavnSong(
     val durationSeconds: Int,
     val imageUrl: String,
     val streamUrl: String,
-    val language: String = ""
+    val language: String = "",
+    val replayCredits: String = ""
 )
 
 fun JioSaavnSong.toTrack(): Track = Track(
@@ -23,5 +24,6 @@ fun JioSaavnSong.toTrack(): Track = Track(
     audioUrl = streamUrl,
     durationSeconds = durationSeconds,
     source = TrackSource.JIOSAAVN,
-    language = language
+    language = language,
+    replayCredits = replayCredits
 )

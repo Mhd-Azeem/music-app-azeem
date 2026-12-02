@@ -15,5 +15,7 @@ data class PlayEventEntity(
     val albumArtUrl: String,
     val audioUrl: String,
     val source: String = "JIOSAAVN",
-    val playedAt: Long = System.currentTimeMillis()
+    val playedAt: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val albumName: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val replayCredits: String = ""
 )

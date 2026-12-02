@@ -71,9 +71,9 @@ class JioSaavnRepository @Inject constructor(
         }
     }
 
-    suspend fun replayPortrait(name: String): String = runCatching {
+    suspend fun replayPortrait(name: String, id: String): String = runCatching {
         val matches = api.searchReplayArtists(name).data?.results.orEmpty()
-            .filter { (it.name ?: it.title).orEmpty().trim().equals(name.trim(), ignoreCase = true) }
+            .filter { if (id.isNotBlank()) it.id == id else (it.name ?: it.title).orEmpty().trim().equals(name.trim(), ignoreCase = true) }
             .distinctBy { it.id ?: it.name ?: it.title }
         matches.singleOrNull()?.image?.lastOrNull()?.resolvedUrl.orEmpty()
             .takeIf { it.startsWith("https://") }.orEmpty()

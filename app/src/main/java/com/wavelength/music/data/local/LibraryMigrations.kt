@@ -64,7 +64,12 @@ internal val libraryMigrations: Array<Migration> = (1..6).map { oldVersion ->
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_recently_played_trackId ON recently_played (trackId)")
         }
     }
-}.toTypedArray()
+}.toTypedArray<Migration>() + object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumnIfMissing("play_events", "albumName", "TEXT NOT NULL DEFAULT ''")
+        db.addColumnIfMissing("play_events", "replayCredits", "TEXT NOT NULL DEFAULT ''")
+    }
+}
 
 private fun SupportSQLiteDatabase.addColumnIfMissing(table: String, column: String, definition: String) {
     val exists = query("PRAGMA table_info($table)").use { cursor ->

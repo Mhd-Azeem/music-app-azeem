@@ -214,7 +214,9 @@ class MusicRepository @Inject constructor(
                 artist = track.artistName,
                 albumArtUrl = track.albumArtUrl,
                 audioUrl = track.audioUrl,
-                source = track.source.name
+                source = track.source.name,
+                albumName = track.albumName,
+                replayCredits = track.replayCredits
             )
         )
     }
@@ -232,7 +234,7 @@ class MusicRepository @Inject constructor(
     suspend fun replayTrackMetadata(id: String): Track? =
         if (id.startsWith("jiosaavn_")) jioSaavnRepository.getSong(id.removePrefix("jiosaavn_")).getOrNull() else null
 
-    suspend fun replayPortrait(name: String): String = jioSaavnRepository.replayPortrait(name)
+    suspend fun replayPortrait(name: String, id: String): String = jioSaavnRepository.replayPortrait(name, id)
 
     fun observePlaysSince(since: Long): Flow<Int> = playEventDao.observePlaysSince(since)
 

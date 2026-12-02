@@ -84,11 +84,11 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                 } else emptyList()
                 val artists = if (type != ReplayType.SONGS) snapshot.artists.map { card ->
                     async {
-                        val key = replayNameKey(card.name)
+                        val key = card.artistId.ifBlank { replayNameKey(card.name) }
                         val cached = synchronized(portraitCache) { portraitCache[key] }
                         val prefs = context.getSharedPreferences("replay_portraits", Context.MODE_PRIVATE)
                         val url = cached ?: prefs.getString(key, null) ?: withTimeoutOrNull(4500) {
-                            viewModel.replayPortrait(card.name)
+                            viewModel.replayPortrait(card.name, card.artistId)
                         }.orEmpty()
                         val bitmap = loadPosterImage(context, url)
                         if (bitmap != null && url.startsWith("https://")) {

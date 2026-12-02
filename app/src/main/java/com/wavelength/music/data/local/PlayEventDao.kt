@@ -70,7 +70,7 @@ interface PlayEventDao {
     )
     fun observeTopArtists(limit: Int): Flow<List<ArtistPlayCount>>
 
-    @Query("SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount, MAX(playedAt) AS lastPlayed FROM play_events WHERE playedAt >= :since GROUP BY trackId, name, artist, albumArtUrl")
+    @Query("SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount, MAX(playedAt) AS lastPlayed, albumName, replayCredits FROM play_events WHERE playedAt >= :since GROUP BY trackId, name, artist, albumArtUrl, albumName, replayCredits")
     fun observeReplayCounts(since: Long): Flow<List<com.wavelength.music.data.model.ReplayCount>>
 
     /** One-shot (not observed) counts for a specific set of tracks — used by smart shuffle to
