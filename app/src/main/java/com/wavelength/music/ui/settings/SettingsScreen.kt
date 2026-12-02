@@ -378,6 +378,7 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxWidth().padding(padding)) {
             item { SystemModeSection(settings.experienceMode, viewModel::setExperienceMode) }
+            item { VoiceActivationSettings() }
             if (settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.MINIMAL) item {
                 SettingsSection(title = "Player behavior") {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1926,6 +1927,57 @@ private fun LiquidColorPicker(
             drawRect(brush = Brush.horizontalGradient(listOf(Color.Transparent, opaque)))
             val x = alpha * size.width
             drawRect(Color.White, Offset((x - 2.dp.toPx()).coerceIn(0f, size.width - 4.dp.toPx()), 0f), androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+        }
+    }
+}
+
+
+@Composable
+private fun VoiceActivationSettings() {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(com.wavelength.music.voice.VoiceActivationService.PREFS, android.content.Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(com.wavelength.music.voice.VoiceActivationService.enabled(context)) }
+    androidx.compose.runtime.DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            enabled = com.wavelength.music.voice.VoiceActivationService.enabled(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    fun activate() {
+        com.wavelength.music.voice.VoiceActivationService.setEnabled(context, true)
+        if (!com.wavelength.music.voice.VoiceActivationService.start(context)) {
+            com.wavelength.music.voice.VoiceActivationService.setEnabled(context, false)
+            Toast.makeText(context, "On-device English speech recognition and permissions are required", Toast.LENGTH_LONG).show()
+        }
+    }
+    val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) activate()
+        else Toast.makeText(context, "Display over other apps permission is required", Toast.LENGTH_LONG).show()
+    }
+    fun requestOverlay() {
+        if (Settings.canDrawOverlays(context)) activate()
+        else overlay.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+    }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestOverlay()
+    }
+    SettingsSection(title = "Voice activation") {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Hey Music")
+                Text("Open AzMusic by voice while the screen is on and unlocked. Uses on-device recognition; microphone stays active while listening.", style = MaterialTheme.typography.labelSmall)
+            }
+            Switch(checked = enabled, onCheckedChange = { checked ->
+                if (!checked) {
+                    com.wavelength.music.voice.VoiceActivationService.setEnabled(context, false)
+                    context.stopService(Intent(context, com.wavelength.music.voice.VoiceActivationService::class.java))
+                } else if (!com.wavelength.music.voice.VoiceActivationService.supported(context)) {
+                    Toast.makeText(context, "On-device speech recognition is unavailable on this phone", Toast.LENGTH_LONG).show()
+                } else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    microphone.launch(android.Manifest.permission.RECORD_AUDIO)
+                } else requestOverlay()
+            })
         }
     }
 }
