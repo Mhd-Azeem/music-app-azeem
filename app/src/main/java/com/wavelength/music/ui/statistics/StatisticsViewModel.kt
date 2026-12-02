@@ -13,12 +13,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
-    repository: MusicRepository,
-    listeningTimeRepository: ListeningTimeRepository,
+    private val repository: MusicRepository,
+    private val listeningTimeRepository: ListeningTimeRepository,
     private val playerController: PlayerController
 ) : ViewModel() {
 
@@ -40,6 +42,14 @@ class StatisticsViewModel @Inject constructor(
 
     val topTracks: StateFlow<List<Track>> = repository.observeTopTracks(10)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun replay(range: com.wavelength.music.data.model.ReplayRange) =
+        repository.observeReplayCounts(range.since())
+            .map { com.wavelength.music.data.model.aggregateReplay(it) }
+            .flowOn(kotlinx.coroutines.Dispatchers.Default)
+    fun refreshReplayTime() = listeningTimeRepository.refresh()
+    suspend fun replayTrackMetadata(id: String) = repository.replayTrackMetadata(id)
+    suspend fun replayPortrait(name: String) = repository.replayPortrait(name)
 
     fun playTrack(queue: List<Track>, index: Int) {
         playerController.playQueue(queue, index)

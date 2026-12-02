@@ -71,6 +71,14 @@ class JioSaavnRepository @Inject constructor(
         }
     }
 
+    suspend fun replayPortrait(name: String): String = runCatching {
+        val matches = api.searchReplayArtists(name).data?.results.orEmpty()
+            .filter { (it.name ?: it.title).orEmpty().trim().equals(name.trim(), ignoreCase = true) }
+            .distinctBy { it.id ?: it.name ?: it.title }
+        matches.singleOrNull()?.image?.lastOrNull()?.resolvedUrl.orEmpty()
+            .takeIf { it.startsWith("https://") }.orEmpty()
+    }.getOrDefault("")
+
     suspend fun getAlbumTracks(albumLink: String): Result<List<Track>> = runCatching {
         detailCache.getOrPut("album:$albumLink", DETAIL_FRESH_MS, DETAIL_STALE_MS) {
             api.getAlbum(albumLink).data?.songs.orEmpty().map { it.toDomain().toTrack() }

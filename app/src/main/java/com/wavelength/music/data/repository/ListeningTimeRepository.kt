@@ -16,7 +16,8 @@ data class ListeningTimeSummary(
     val todayMs: Long = 0L,
     val last7DaysMs: Long = 0L,
     val last30DaysMs: Long = 0L,
-    val allTimeMs: Long = 0L
+    val allTimeMs: Long = 0L,
+    val thisYearMs: Long = 0L
 )
 
 @Singleton
@@ -36,7 +37,6 @@ class ListeningTimeRepository @Inject constructor(
             .putLong("day:$key", current + deltaMs)
             .putLong("all_time_ms", prefs.getLong("all_time_ms", 0L) + deltaMs)
             .apply()
-        pruneOldDays()
         _summary.value = calculateSummary()
     }
 
@@ -58,9 +58,13 @@ class ListeningTimeRepository @Inject constructor(
             todayMs = prefs.getLong("day:$today", 0L),
             last7DaysMs = last7,
             last30DaysMs = last30,
-            allTimeMs = prefs.getLong("all_time_ms", 0L)
+            allTimeMs = prefs.getLong("all_time_ms", 0L),
+            thisYearMs = prefs.all.entries.filter { it.key.startsWith("day:" + today.take(4)) && it.key.removePrefix("day:") <= today }.sumOf { it.value as? Long ?: 0L }
         )
     }
+
+    @Synchronized
+    fun refresh() { _summary.value = calculateSummary() }
 
     private fun pruneOldDays() {
         val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -60) }.timeInMillis

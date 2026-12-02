@@ -18,6 +18,9 @@ interface JioSaavnApiService {
         @Query("limit") limit: Int = 20
     ): JioSaavnSearchResponse
 
+    @GET("search/artists")
+    suspend fun searchReplayArtists(@Query("query") query: String, @Query("limit") limit: Int = 8): ReplayArtistSearchResponse
+
     @GET("search/albums")
     suspend fun searchAlbums(@Query("query") query: String, @Query("limit") limit: Int = 8): JioSaavnAlbumSearchResponse
 

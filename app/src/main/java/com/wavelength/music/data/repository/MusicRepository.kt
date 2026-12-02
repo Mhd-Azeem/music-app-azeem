@@ -227,6 +227,13 @@ class MusicRepository @Inject constructor(
         playEventDao.observeUniqueArtistCount()
     ) { total, tracks, artists -> ListeningStats(total, tracks, artists) }
 
+    fun observeReplayCounts(since: Long) = playEventDao.observeReplayCounts(since)
+
+    suspend fun replayTrackMetadata(id: String): Track? =
+        if (id.startsWith("jiosaavn_")) jioSaavnRepository.getSong(id.removePrefix("jiosaavn_")).getOrNull() else null
+
+    suspend fun replayPortrait(name: String): String = jioSaavnRepository.replayPortrait(name)
+
     fun observePlaysSince(since: Long): Flow<Int> = playEventDao.observePlaysSince(since)
 
     fun observeTopTracks(limit: Int = 20): Flow<List<Track>> =

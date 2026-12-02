@@ -101,3 +101,13 @@ data class JioSaavnAlbumSearchData(val results: List<JioSaavnAlbumSearchResult> 
 
 @JsonClass(generateAdapter = true)
 data class JioSaavnAlbumSearchResult(val name: String? = null, val url: String? = null)
+
+@JsonClass(generateAdapter = true)
+data class ReplayArtistSearchResponse(val data: ReplayArtistSearchData? = null)
+@JsonClass(generateAdapter = true)
+data class ReplayArtistSearchData(val results: List<ReplayArtistResult> = emptyList())
+@JsonClass(generateAdapter = true)
+data class ReplayArtistResult(
+    val id: String? = null, val name: String? = null, val title: String? = null,
+    val image: List<JioSaavnImageDto> = emptyList()
+)

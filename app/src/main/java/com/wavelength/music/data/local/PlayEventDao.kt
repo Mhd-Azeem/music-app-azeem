@@ -43,7 +43,7 @@ interface PlayEventDao {
     @Transaction
     suspend fun recordEvent(event: PlayEventEntity, maxEntries: Int = 5000) {
         insert(event)
-        trimTo(maxEntries)
+        // Retain play events for Replay.
     }
 
     @Query("SELECT COUNT(*) FROM play_events")
@@ -69,6 +69,9 @@ interface PlayEventDao {
             "GROUP BY artist ORDER BY playCount DESC, MAX(playedAt) DESC LIMIT :limit"
     )
     fun observeTopArtists(limit: Int): Flow<List<ArtistPlayCount>>
+
+    @Query("SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount, MAX(playedAt) AS lastPlayed FROM play_events WHERE playedAt >= :since GROUP BY trackId, name, artist, albumArtUrl")
+    fun observeReplayCounts(since: Long): Flow<List<com.wavelength.music.data.model.ReplayCount>>
 
     /** One-shot (not observed) counts for a specific set of tracks — used by smart shuffle to
      * weight a queue reorder by how often each track has actually been played. Tracks with no
