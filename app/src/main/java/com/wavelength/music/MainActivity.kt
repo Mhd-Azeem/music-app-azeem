@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (com.wavelength.music.voice.VoiceActivationService.enabled(this)) {
+            com.wavelength.music.voice.VoiceActivationService.start(this)
+        }
         getSharedPreferences(FloatingIslandService.VISIBILITY_PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(FloatingIslandService.KEY_APP_VISIBLE, true).apply()
         sendBroadcast(
