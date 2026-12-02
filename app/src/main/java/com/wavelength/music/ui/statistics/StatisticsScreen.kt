@@ -48,7 +48,7 @@ fun StatisticsScreen(
 ) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val listeningTime by viewModel.listeningTime.collectAsStateWithLifecycle()
-    val topArtists = if (minimal) emptyList() else viewModel.topArtists.collectAsStateWithLifecycle().value
+    val topArtists = viewModel.topArtists.collectAsStateWithLifecycle().value
     val playsLast7Days by viewModel.playsLast7Days.collectAsStateWithLifecycle()
     val playsLast30Days by viewModel.playsLast30Days.collectAsStateWithLifecycle()
     val topTracks by viewModel.topTracks.collectAsStateWithLifecycle()
@@ -57,7 +57,7 @@ fun StatisticsScreen(
     val adminLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
     var replayOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     if (replayOpen) {
-        ReplayPanel(stats.totalPlays, formatDuration(listeningTime.allTimeMs), topArtists.map { it.artistName + " · " + it.playCount + " plays" }, topTracks.map { it.title }, { replayOpen = false })
+        ReplayPanel(stats.totalPlays, formatDuration(listeningTime.allTimeMs), topArtists.map { it.artistName + " · " + it.playCount + " plays" }, topTracks.map { it.name }, topTracks.take(5).map { it.albumArtUrl }, topArtists.map { artist -> topTracks.firstOrNull { it.artistName == artist.artistName }?.albumArtUrl.orEmpty() }, { replayOpen = false })
         return
     }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -192,7 +192,7 @@ fun StatisticsScreen(
                         }
                     }
 
-                    if (topArtists.isNotEmpty()) {
+                    if (!minimal && topArtists.isNotEmpty()) {
                         item { SectionHeader("Top artists") }
                         items(topArtists, key = { it.artistName }) { artist ->
                             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -238,7 +238,7 @@ private fun formatDuration(ms: Long): String {
 }
 
 @Composable
-private fun ReplayPanel(plays: Int, duration: String, artists: List<String>, tracks: List<String>, close: () -> Unit) {
+private fun ReplayPanel(plays: Int, duration: String, artists: List<String>, tracks: List<String>, songArt: List<String>, artistArt: List<String>, close: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var page by remember { mutableIntStateOf(0) }
     var theme by remember { mutableIntStateOf(0) }
@@ -276,7 +276,7 @@ private fun ReplayPanel(plays: Int, duration: String, artists: List<String>, tra
                 busy = true
                 scope.launch {
                     val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching { saveReplayPhoto(context, titles[page], rows, palettes[theme].toInt(), resolution, page < 2) }
+                        runCatching { saveReplayPhoto(context, titles[page], rows, palettes[theme].toInt(), resolution, page < 2, if (page == 0) artistArt else songArt, duration, plays) }
                     }
                     busy = false
                     android.widget.Toast.makeText(context, if (result.isSuccess) "Photo saved to Pictures" else "Could not save photo", android.widget.Toast.LENGTH_LONG).show()
@@ -286,29 +286,84 @@ private fun ReplayPanel(plays: Int, duration: String, artists: List<String>, tra
     }
 }
 
-private fun saveReplayPhoto(context: android.content.Context, title: String, rows: List<String>, color: Int, width: Int, ranked: Boolean) {
+private fun saveReplayPhoto(context: android.content.Context, title: String, rows: List<String>, color: Int, width: Int, ranked: Boolean, artwork: List<String>, duration: String, plays: Int) {
     val height = width * 16 / 9
     val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
     try {
         val canvas = android.graphics.Canvas(bitmap)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), color, 0xff101018.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = null
-        paint.color = android.graphics.Color.WHITE
-        paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        paint.textSize = width * .045f
-        canvas.drawText("AZMUSIC / REPLAY", width * .08f, height * .12f, paint)
-        paint.textSize = width * .085f
-        canvas.drawText(title, width * .08f, height * .24f, paint)
-        rows.forEachIndexed { index, row ->
-            paint.textSize = width * .055f
-            val line = if (ranked) "${index + 1}. $row" else row
-            val fitted = android.text.TextUtils.ellipsize(line, android.text.TextPaint(paint), width * .84f, android.text.TextUtils.TruncateAt.END).toString()
-            canvas.drawText(fitted, width * .08f, height * (.37f + index * .09f), paint)
+        canvas.save()
+        canvas.scale(width / 1080f, height / 1920f)
+        canvas.drawColor(0xff091b17.toInt())
+        val lime = 0xffb7f34c.toInt()
+        fun label(value: String, x: Float, y: Float, size: Float, max: Float, tint: Int = -1) {
+            paint.shader = null
+            paint.color = tint
+            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            paint.textSize = size
+            val fitted = android.text.TextUtils.ellipsize(value, android.text.TextPaint(paint), max, android.text.TextUtils.TruncateAt.END).toString()
+            canvas.drawText(fitted, x, y, paint)
         }
-        paint.textSize = width * .035f
-        canvas.drawText("All time • Your listening history", width * .08f, height * .92f, paint)
+        label("AzMusic", 360f, 120f, 78f, 650f)
+        label("Your Music Journey", 360f, 170f, 30f, 650f)
+        label(if (ranked) "My Top 5 " + title.removePrefix("Top ").replaceFirstChar { it.uppercase() } else title, 100f, 275f, 65f, 880f)
+        if (ranked) {
+            rows.take(5).forEachIndexed { i, row ->
+                val w = if (i < 2) 450f else 320f
+                val h = if (i < 2) 555f else 480f
+                val x = if (i < 2) 75f + i * 480f else 35f + (i - 2) * 345f
+                val y = if (i < 2) 340f else 925f
+                val rect = android.graphics.RectF(x, y, x+w, y+h)
+                paint.shader = android.graphics.LinearGradient(x,y,x+w,y+h,intArrayOf(lime,0xff398b77.toInt(),lime),null,android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(rect, 42f, 42f, paint)
+                paint.shader = null
+                val inner = android.graphics.RectF(x+5,y+5,x+w-45,y+h-5)
+                paint.color = 0xff142b25.toInt()
+                canvas.drawRoundRect(inner, 36f, 36f, paint)
+                val art = artwork.getOrNull(i).orEmpty()
+                val image = runCatching {
+                    if (art.startsWith("https://")) {
+                        val connection = java.net.URL(art).openConnection().apply { connectTimeout = 3000; readTimeout = 3000 }
+                        connection.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                    } else if (art.startsWith("content://")) context.contentResolver.openInputStream(android.net.Uri.parse(art))?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                    else null
+                }.getOrNull()
+                val picture = android.graphics.RectF(x+10,y+10,x+w-50,y+h*.67f)
+                if (image != null) {
+                    canvas.save()
+                    val clip = android.graphics.Path().apply { addRoundRect(picture,30f,30f,android.graphics.Path.Direction.CW) }
+                    canvas.clipPath(clip)
+                    val scale = maxOf(picture.width()/image.width, picture.height()/image.height)
+                    val dw = image.width*scale
+                    val dh = image.height*scale
+                    canvas.drawBitmap(image,null,android.graphics.RectF(picture.centerX()-dw/2,picture.centerY()-dh/2,picture.centerX()+dw/2,picture.centerY()+dh/2),paint)
+                    canvas.restore()
+                    image.recycle()
+                } else label("♪", x+w*.3f, y+h*.45f, 110f,w*.5f,lime)
+                paint.shader = android.graphics.LinearGradient(0f,y+h*.42f,0f,y+h*.78f,0x00142b25,0xff142b25.toInt(),android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRect(x+10,y+h*.42f,x+w-50,y+h*.78f,paint)
+                paint.shader = null
+                paint.color = 0xff091b17.toInt()
+                canvas.drawRoundRect(x+8,y+8,x+115,y+78,18f,18f,paint)
+                label("#${i+1}",x+20,y+60,48f,100f,lime)
+                canvas.save()
+                canvas.rotate(90f,x+w-15,y+30)
+                label("AzMusic",x+w-15,y+30,27f,h-50,0xff091b17.toInt())
+                canvas.restore()
+                val name = row.substringBefore(" · ")
+                val words = name.split(" ")
+                val split = if(words.size > 1) (words.size+1)/2 else 1
+                label(words.take(split).joinToString(" "),x+22,y+h*.76f,36f,w-78)
+                label(words.drop(split).joinToString(" "),x+22,y+h*.84f,36f,w-78)
+                if(row.contains(" · ")) label(row.substringAfter(" · "),x+22,y+h*.94f,28f,w-78,lime)
+            }
+        } else rows.forEachIndexed { i, row -> label(row,100f,450f+i*125f,55f,880f) }
+        label(duration,100f,1540f,64f,450f,lime)
+        label("Listening time",100f,1590f,32f,450f)
+        label(plays.toString(),650f,1540f,64f,330f,lime)
+        label("Total plays",650f,1590f,32f,330f)
+        label("♪ AzMusic",330f,1810f,72f,700f,lime)
+        canvas.restore()
         val resolver = context.contentResolver
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "AzMusic-Replay-${System.currentTimeMillis()}.png")
