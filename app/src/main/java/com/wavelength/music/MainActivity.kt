@@ -112,6 +112,8 @@ class MainActivity : ComponentActivity() {
             startService(Intent(this, FloatingIslandService::class.java))
         }
 
+        val runtime = Runtime.getRuntime()
+        android.util.Log.i("AzMusicDiagnostics", "Startup heap bytes=${runtime.totalMemory() - runtime.freeMemory()}")
         setContent {
             val settingsViewModel: AppSettingsViewModel = hiltViewModel()
             val settings by settingsViewModel.state.collectAsStateWithLifecycle()

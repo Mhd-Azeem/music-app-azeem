@@ -141,6 +141,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
     var clipStart by remember(audio) { mutableLongStateOf(0L) }
     var savedVideo by remember { mutableStateOf<Uri?>(null) }
     var videoJob by remember { mutableStateOf<Job?>(null) }
+    var videoProgress by remember { mutableIntStateOf(0) }
     var error by remember(audio) { mutableStateOf<String?>(null) }
     val chooseAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) audio = uri
@@ -239,6 +240,10 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
                                 valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
                         }
+                        val selectedAudio = audio
+                        if (selectedAudio != null && audioDuration >= REPLAY_CLIP_MS) {
+                            ReplayAudioPreview(selectedAudio, clipStart, enabled = !busy)
+                        }
                         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         Button(enabled = !busy && preview != null && audioDuration >= REPLAY_CLIP_MS, onClick = {
                             val bitmap = preview ?: return@Button
@@ -247,15 +252,17 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             busy = true
                             error = null
                             savedVideo = null
+                            videoProgress = 0
                             videoJob = scope.launch {
                                 try {
-                                    savedVideo = saveReplayVideo(context, bitmap, chosen, start)
+                                    savedVideo = saveReplayVideo(context, bitmap, chosen, start) { videoProgress = it }
                                     Toast.makeText(context, "Video saved to Movies", Toast.LENGTH_SHORT).show()
                                 } catch (_: TimeoutCancellationException) {
                                     error = "Video export timed out."
                                 } catch (cancel: CancellationException) {
                                     throw cancel
                                 } catch (_: Exception) {
+                                    android.util.Log.w("AzMusicDiagnostics", "Replay video export failed")
                                     error = "Could not export this clip. Check storage and try another audio file."
                                 } finally {
                                     videoJob = null
@@ -264,7 +271,8 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             }
                         }) { Text("Download 15-sec Video") }
                         if (videoJob != null) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            LinearProgressIndicator(progress = { videoProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                            Text("Exporting… $videoProgress%")
                             TextButton(onClick = { videoJob?.cancel() }) { Text("Cancel export") }
                         }
                         savedVideo?.let { uri ->

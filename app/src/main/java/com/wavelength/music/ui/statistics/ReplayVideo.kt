@@ -3,25 +3,48 @@ package com.wavelength.music.ui.statistics
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.OptIn
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -44,7 +67,9 @@ internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
     }
 
 @OptIn(UnstableApi::class)
-internal suspend fun saveReplayVideo(context: Context, poster: Bitmap, audio: Uri, startMs: Long): Uri =
+internal suspend fun saveReplayVideo(
+    context: Context, poster: Bitmap, audio: Uri, startMs: Long, onProgress: (Int) -> Unit
+): Uri =
     withContext(Dispatchers.IO) {
         check(Build.VERSION.SDK_INT >= 29)
         require(startMs in 0..(replayAudioDuration(context, audio) - REPLAY_CLIP_MS))
@@ -52,19 +77,31 @@ internal suspend fun saveReplayVideo(context: Context, poster: Bitmap, audio: Ur
         val output = File(context.cacheDir, work.nameWithoutExtension + ".mp4")
         try {
             work.outputStream().use { check(poster.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val motion = MatrixTransformation { timeUs ->
+                val phase = (timeUs / 15_000_000.0).coerceIn(0.0, 1.0)
+                val scale = (0.989 + 0.011 * kotlin.math.sin(Math.PI * phase)).toFloat()
+                Matrix().apply { setScale(scale, scale) }
+            }
             val image = EditedMediaItem.Builder(MediaItem.Builder()
                 .setUri(Uri.fromFile(work)).setImageDurationMs(REPLAY_CLIP_MS).build())
-                .setFrameRate(30).build()
-            val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs)
-                .setEndPositionMs(startMs + REPLAY_CLIP_MS).build()
-            val music = EditedMediaItem.Builder(MediaItem.Builder().setUri(audio)
-                .setClippingConfiguration(clip).build()).setRemoveVideo(true).build()
+                .setFrameRate(30).setEffects(Effects(emptyList(), listOf(motion))).build()
+            val music = EditedMediaItem.Builder(replayAudioClip(audio, startMs)).setRemoveVideo(true)
+                .setEffects(Effects(listOf(ReplayAudioFade()), emptyList())).build()
             val composition = Composition.Builder(
                 EditedMediaItemSequence(listOf(image)), EditedMediaItemSequence(listOf(music))
             ).build()
             val result = withTimeout(180_000) {
                 withContext(Dispatchers.Main.immediate) {
                     var transformer: Transformer? = null
+                    val progressJob = launch {
+                        val progress = ProgressHolder()
+                        while (isActive) {
+                            if (transformer?.getProgress(progress) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                                onProgress(progress.progress.coerceAtMost(99))
+                            }
+                            delay(250)
+                        }
+                    }
                     try {
                         suspendCancellableCoroutine<ExportResult> { continuation ->
                             val encoder = Transformer.Builder(context)
@@ -85,6 +122,7 @@ internal suspend fun saveReplayVideo(context: Context, poster: Bitmap, audio: Ur
                             encoder.start(composition, output.absolutePath)
                         }
                     } finally {
+                        progressJob.cancel()
                         transformer?.cancel()
                     }
                 }
@@ -118,3 +156,48 @@ internal suspend fun saveReplayVideo(context: Context, poster: Bitmap, audio: Ur
             output.delete()
         }
     }
+
+
+private fun replayAudioClip(audio: Uri, startMs: Long): MediaItem =
+    MediaItem.Builder().setUri(audio).setClippingConfiguration(
+        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs)
+            .setEndPositionMs(startMs + REPLAY_CLIP_MS).build()
+    ).build()
+
+@OptIn(UnstableApi::class)
+@Composable
+internal fun ReplayAudioPreview(audio: Uri, startMs: Long, enabled: Boolean) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var playing by remember(audio, startMs, enabled) { mutableStateOf(false) }
+    if (playing) {
+        DisposableEffect(audio, startMs, lifecycle) {
+            val player = ExoPlayer.Builder(context).build()
+            player.setAudioAttributes(AudioAttributes.DEFAULT, true)
+            player.setHandleAudioBecomingNoisy(true)
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) playing = false
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    playing = false
+                }
+            })
+            player.setMediaItem(replayAudioClip(audio, startMs))
+            player.prepare()
+            player.play()
+            val stopOnBackground = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) playing = false
+            }
+            lifecycle.addObserver(stopOnBackground)
+            onDispose {
+                lifecycle.removeObserver(stopOnBackground)
+                player.release()
+            }
+        }
+    }
+    OutlinedButton(onClick = { playing = !playing }, enabled = enabled) {
+        Text(if (playing) "Stop preview" else "Preview clip")
+    }
+}

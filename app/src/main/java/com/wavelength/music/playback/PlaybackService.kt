@@ -52,6 +52,10 @@ class PlaybackService : MediaSessionService() {
     private var streamCache: SimpleCache? = null
 
     private val audioSessionListener = object : Player.Listener {
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            android.util.Log.w("AzMusicDiagnostics", "Playback failed: code=${error.errorCode}")
+        }
+
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             equalizerController.onAudioSessionIdChanged(audioSessionId)
             visualizerController.onAudioSessionIdChanged(audioSessionId)
@@ -97,6 +101,7 @@ class PlaybackService : MediaSessionService() {
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val mediaSourceFactory = DefaultMediaSourceFactory(cacheDataSourceFactory)
+            .setLoadErrorHandlingPolicy(StreamLoadPolicy())
 
         // Buffer farther ahead than the Media3 defaults so weak/patchy coverage has more headroom.
         // Buffered bytes are simultaneously written to the persistent cache above.

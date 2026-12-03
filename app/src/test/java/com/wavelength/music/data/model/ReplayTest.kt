@@ -20,6 +20,15 @@ class ReplayTest {
         assertEquals(7,stats.artists[0].plays)
         assertEquals(5,stats.artists[1].plays)
     }
+    @Test fun topArtistSoundtrackCanFallOutsideGlobalTopFive() {
+        val rows = (1..5).map { row("other-$it", "Other $it", "Artist $it", 8) } +
+            listOf(row("favorite", "Favorite", "Top Artist", 6), row("backup", "Backup", "Top Artist", 5))
+        val replay = aggregateReplay(rows)
+        assertFalse(replay.songs.any { it.trackId == "favorite" })
+        assertEquals("favorite", replay.artists.first().trackId)
+        assertEquals("Favorite", replay.artists.first().soundtrackName)
+    }
+
     @Test fun emptyHistoryIsEmpty() { assertEquals(ReplayData(),aggregateReplay(emptyList())) }
     @Test fun localCalendarRangesHaveConsistentBoundaries() {
         val now=Calendar.getInstance().apply { clear(); set(2026,Calendar.DECEMBER,3,12,30) }.timeInMillis
