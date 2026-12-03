@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -144,6 +146,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
     var track by remember(trackId) { mutableStateOf<Track?>(null) }
     var audioDuration by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
     var clipStart by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
+    var waveform by remember(trackId, addMusic, audioAttempt) { mutableStateOf<List<Float>?>(null) }
     var savedVideo by remember { mutableStateOf<Uri?>(null) }
     var videoJob by remember { mutableStateOf<Job?>(null) }
     var videoProgress by remember { mutableIntStateOf(0) }
@@ -163,6 +166,13 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
             audio = uri
             audioDuration = durationMs
             clipStart = (durationMs - REPLAY_CLIP_MS) / 2
+            waveform = try {
+                readReplayWaveform(file, durationMs)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
             awaitCancellation()
         } catch (cancel: CancellationException) {
             throw cancel
@@ -295,6 +305,9 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             selectedAudio == null || audioDuration < REPLAY_CLIP_MS -> Text("Preparing audio…")
                             else -> {
                                 Text("Clip: ${clipStart / 1000.0}s–${(clipStart + REPLAY_CLIP_MS) / 1000.0}s")
+                                waveform?.let { peaks ->
+                                    ReplayWaveform(peaks, clipStart, audioDuration)
+                                }
                                 if (audioDuration > REPLAY_CLIP_MS) {
                                     Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
                                         valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
@@ -340,6 +353,22 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun ReplayWaveform(peaks: List<Float>, start: Long, duration: Long) {
+    val selected = MaterialTheme.colorScheme.primary
+    val other = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+        val step = size.width / peaks.size
+        peaks.forEachIndexed { index, peak ->
+            val position = (index + 0.5f) * duration / peaks.size
+            val color = if (position >= start && position < start + REPLAY_CLIP_MS) selected else other
+            val x = (index + 0.5f) * step
+            val halfHeight = size.height * peak.coerceIn(0.04f, 1f) / 2f
+            drawLine(color, Offset(x, center.y - halfHeight), Offset(x, center.y + halfHeight), step * 0.65f)
         }
     }
 }
