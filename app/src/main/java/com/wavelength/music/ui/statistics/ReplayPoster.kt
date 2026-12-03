@@ -29,12 +29,12 @@ internal fun renderReplayPoster(type: ReplayType, songs: List<PosterCard>, artis
         else artists.take(5).forEachIndexed { i, item ->
             val w = 190f
             val total = artists.size * w + (artists.size - 1) * 13f
-            p.card(item, i + 1, (1080f - total) / 2 + i * (w + 13f), 1110f, w, 410f)
+            p.card(item, i + 1, (1080f - total) / 2 + i * (w + 13f), 1110f, w, 410f, circularPortrait = true)
         }
         p.stats(duration, plays, 1600f)
     } else {
         p.heading(if (type == ReplayType.SONGS) "My Top 5 Songs" else "My Top 5 Artists", 250f)
-        p.twoThree(if (type == ReplayType.SONGS) songs else artists, 350f, 570f, 472f)
+        p.twoThree(if (type == ReplayType.SONGS) songs else artists, 350f, 570f, 472f, circularPortrait = type == ReplayType.ARTISTS)
         p.stats(duration, plays, 1510f)
     }
     return result
@@ -139,18 +139,18 @@ private class ReplayPainter(private val canvas: Canvas) {
         rounded(RectF(55f,y,1025f,y+height),30f,0xff14221c.toInt())
         text("Not enough listening history yet",95f,y+25f,890f,height-50f,40f,muted)
     }
-    fun twoThree(items: List<PosterCard>, top: Float, large: Float, small: Float) {
+    fun twoThree(items: List<PosterCard>, top: Float, large: Float, small: Float, circularPortrait: Boolean = false) {
         if (items.isEmpty()) { empty(top,large+small+25f); return }
         val first = minOf(2,items.size)
         val largeW = 486f
         val firstX = (1080f-first*largeW-(first-1)*(-8f))/2
-        for(i in 0 until first) card(items[i],i+1,firstX+i*(largeW-8f),top,largeW,large)
+        for(i in 0 until first) card(items[i],i+1,firstX+i*(largeW-8f),top,largeW,large,circularPortrait)
         val rest = (items.size-first).coerceAtMost(3)
         val smallW=330f
         val restX=(1080f-rest*smallW-(rest-1)*4f)/2
-        for(i in 0 until rest) card(items[i+first],i+first+1,restX+i*(smallW+4f),top+large+24f,smallW,small)
+        for(i in 0 until rest) card(items[i+first],i+first+1,restX+i*(smallW+4f),top+large+24f,smallW,small,circularPortrait)
     }
-    fun card(item: PosterCard, rank: Int, x: Float, y: Float, w: Float, h: Float) {
+    fun card(item: PosterCard, rank: Int, x: Float, y: Float, w: Float, h: Float, circularPortrait: Boolean) {
         canvas.save()
         canvas.rotate(if(rank==1) -3f else if(rank==2) 3f else if(rank==3) -2f else if(rank==5) 2f else 0f,x+w/2,y+h/2)
         val bounds = RectF(x,y,x+w,y+h)
@@ -162,9 +162,27 @@ private class ReplayPainter(private val canvas: Canvas) {
         gradient(inner,26f,intArrayOf(0xff172a23.toInt(),0xff0c1915.toInt(),0xff07130e.toInt()))
         val rail = if(w<200f) 30f else 48f
         val picture=RectF(x+12f,y+12f,x+w-rail-12f,y+h*(if(w<200f) .49f else .57f))
-        rounded(picture,22f,0xff1c3026.toInt())
         val image=item.bitmap
-        if(image!=null) {
+        if (circularPortrait) {
+            val radius = minOf(picture.width(), picture.height()) / 2f
+            val cx = picture.centerX()
+            val cy = picture.centerY()
+            color(0xff1c3026.toInt())
+            if (image != null) {
+                val scale = 2f * radius / minOf(image.width, image.height)
+                paint.shader = BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(Matrix().apply {
+                        setScale(scale, scale)
+                        postTranslate(cx - image.width * scale / 2f, cy - image.height * scale / 2f)
+                    })
+                }
+            }
+            canvas.drawCircle(cx, cy, radius, paint)
+            paint.shader = null
+        } else {
+            rounded(picture,22f,0xff1c3026.toInt())
+        }
+        if(image!=null && !circularPortrait) {
             canvas.save()
             canvas.clipPath(Path().apply { addRoundRect(picture,22f,22f,Path.Direction.CW) })
             // Fit instead of stretching or cropping; artwork is preserved in full.
@@ -173,7 +191,7 @@ private class ReplayPainter(private val canvas: Canvas) {
             color(Color.WHITE)
             canvas.drawBitmap(image,null,RectF(picture.centerX()-iw/2,picture.centerY()-ih/2,picture.centerX()+iw/2,picture.centerY()+ih/2),paint)
             canvas.restore()
-        } else {
+        } else if (image == null) {
             val initials=item.card.name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase(Locale.ROOT) }
             text(initials,picture.left,picture.top,picture.width(),picture.height(), minOf(100f,w*.28f),lime)
         }
