@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private var updateDownloadReceiver: BroadcastReceiver? = null
-    private val updaterClient by lazy { OkHttpClient() }
+    private val updaterClient by lazy { OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
     private val updaterPrefs by lazy {
         getSharedPreferences("azmusic_updater", Context.MODE_PRIVATE)
     }
@@ -383,6 +383,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val age = now - updaterPrefs.getLong("last_release_check", 0L)
+        if (age in 0 until 30 * 60_000L) {
+            val cachedBuild = updaterPrefs.getLong("cached_release_build", -1L)
+            val cachedUrl = updaterPrefs.getString("cached_release_url", null)
+            return@withContext if (cachedBuild > BuildConfig.VERSION_CODE && cachedUrl != null) {
+                UpdateInfo(cachedBuild, cachedUrl)
+            } else null
+        }
         runCatching {
             val request = Request.Builder()
                 .url("https://api.github.com/repos/Mhd-Azeem/music-app-azeem/releases/latest")
@@ -402,20 +411,28 @@ class MainActivity : ComponentActivity() {
                     ?.toLongOrNull()
                     ?: return@use null
 
-                if (buildNumber <= BuildConfig.VERSION_CODE.toLong()) return@use null
+                if (buildNumber <= BuildConfig.VERSION_CODE.toLong()) {
+                    updaterPrefs.edit().putLong("last_release_check", now)
+                        .remove("cached_release_build").remove("cached_release_url").apply()
+                    return@use null
+                }
 
                 val assets = json.optJSONArray("assets") ?: return@use null
                 var apkUrl: String? = null
                 for (index in 0 until assets.length()) {
                     val asset = assets.optJSONObject(index) ?: continue
                     val name = asset.optString("name")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
+                    if (name == "AzMusic.apk") {
                         apkUrl = asset.optString("browser_download_url")
                         if (apkUrl.isNotBlank()) break
                     }
                 }
 
-                val url = apkUrl?.takeIf { it.isNotBlank() } ?: return@use null
+                val url = apkUrl?.takeIf {
+                    it == "https://github.com/Mhd-Azeem/music-app-azeem/releases/download/latest/AzMusic.apk"
+                } ?: return@use null
+                updaterPrefs.edit().putLong("last_release_check", now)
+                    .putLong("cached_release_build", buildNumber).putString("cached_release_url", url).apply()
                 UpdateInfo(buildNumber = buildNumber, apkUrl = url)
             }
         }.getOrNull()
@@ -442,6 +459,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun downloadAndInstall(info: UpdateInfo) {
+        if (updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != -1L) return
         val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val fileName = "AzMusic-update-${info.buildNumber}.apk"
         val request = DownloadManager.Request(Uri.parse(info.apkUrl))

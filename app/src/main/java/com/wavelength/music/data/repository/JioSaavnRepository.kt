@@ -27,6 +27,7 @@ class JioSaavnRepository @Inject constructor(
 ) {
     private val searchCache = TtlCache<String, List<Track>>()
     private val detailCache = TtlCache<String, List<Track>>()
+    private val portraitCache = TtlCache<Pair<String, String>, String>()
     private val songCache = TtlCache<String, Track?>()
 
     suspend fun searchSongs(
@@ -72,11 +73,13 @@ class JioSaavnRepository @Inject constructor(
     }
 
     suspend fun replayPortrait(name: String, id: String): String = runCatching {
-        val matches = api.searchReplayArtists(name).data?.results.orEmpty()
-            .filter { if (id.isNotBlank()) it.id == id else (it.name ?: it.title).orEmpty().trim().equals(name.trim(), ignoreCase = true) }
-            .distinctBy { it.id ?: it.name ?: it.title }
-        matches.singleOrNull()?.image?.lastOrNull()?.resolvedUrl.orEmpty()
-            .takeIf { it.startsWith("https://") }.orEmpty()
+        portraitCache.getOrPut(name.trim().lowercase() to id, SEARCH_FRESH_MS, SEARCH_STALE_MS) {
+            val matches = api.searchReplayArtists(name).data?.results.orEmpty()
+                .filter { if (id.isNotBlank()) it.id == id else (it.name ?: it.title).orEmpty().trim().equals(name.trim(), ignoreCase = true) }
+                .distinctBy { it.id ?: it.name ?: it.title }
+            matches.singleOrNull()?.image?.lastOrNull()?.resolvedUrl.orEmpty()
+                .takeIf { it.startsWith("https://") }.orEmpty()
+        }
     }.getOrDefault("")
 
     suspend fun getAlbumTracks(albumLink: String): Result<List<Track>> = runCatching {

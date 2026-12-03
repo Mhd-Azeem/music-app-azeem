@@ -45,8 +45,8 @@ export default {
       }
 
       return json({ error: 'Not found' }, 404);
-    } catch (error) {
-      console.error(error);
+    } catch {
+      console.error("Activation request failed");
       return json({ error: 'Server unavailable' }, 500);
     }
   }
@@ -68,29 +68,32 @@ async function requestActivation(request, env) {
     return json({ error: 'This email is already linked to another device.', code: 'DEVICE_MISMATCH' }, 409);
   }
 
-  if (existing && !existing.device_id) {
-    await env.DB.prepare('UPDATE activations SET device_id=?, updated_at=? WHERE id=? AND device_id IS NULL')
-      .bind(deviceId, now, existing.id).run();
-    existing.device_id = deviceId;
-  }
-
-  if (existing?.requested_at && now - existing.requested_at < REQUEST_COOLDOWN_MS) {
-    return json({ error: 'Please wait before submitting another request.' }, 429);
-  }
-
   if (existing?.status === 'ACTIVE' && (existing.expiration_date == null || existing.expiration_date > now)) {
     return json({ activation: toRecord(existing), serverTimestamp: now });
   }
 
-  await env.DB.prepare(`
+  const write = await env.DB.prepare(`
     INSERT INTO activations(email, status, requested_at, approved_at, activation_start_date, expiration_date, duration_days, device_id, updated_at)
     VALUES(?, 'PENDING', ?, NULL, NULL, NULL, NULL, ?, ?)
     ON CONFLICT(email) DO UPDATE SET
       status='PENDING', requested_at=excluded.requested_at, approved_at=NULL,
-      activation_start_date=NULL, expiration_date=NULL, duration_days=NULL, updated_at=excluded.updated_at
-  `).bind(email, now, deviceId, now).run();
+      activation_start_date=NULL, expiration_date=NULL, duration_days=NULL,
+      device_id=COALESCE(activations.device_id, excluded.device_id), updated_at=excluded.updated_at
+    WHERE (activations.device_id IS NULL OR activations.device_id=excluded.device_id)
+      AND (activations.requested_at IS NULL OR activations.requested_at <= ?)
+      AND (activations.status != 'ACTIVE' OR activations.expiration_date <= ?)
+  `).bind(email, now, deviceId, now, now - REQUEST_COOLDOWN_MS, now).run();
 
   const row = await env.DB.prepare('SELECT * FROM activations WHERE email = ? LIMIT 1').bind(email).first();
+  if (row?.device_id && row.device_id !== deviceId) {
+    return json({ error: 'This email is already linked to another device.', code: 'DEVICE_MISMATCH' }, 409);
+  }
+  if (!write.meta.changes && !(row?.status === 'ACTIVE' && (row.expiration_date == null || row.expiration_date > now))) {
+    const seconds = Math.max(1, Math.ceil((row.requested_at + REQUEST_COOLDOWN_MS - now) / 1000));
+    return new Response(JSON.stringify({ error: 'Please wait before submitting another request.' }), {
+      status: 429, headers: { ...JSON_HEADERS, 'Retry-After': String(seconds) }
+    });
+  }
   return json({ activation: toRecord(row), serverTimestamp: now }, 200);
 }
 

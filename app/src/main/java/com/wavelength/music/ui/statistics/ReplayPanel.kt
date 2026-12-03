@@ -131,6 +131,32 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
         else Toast.makeText(context, "Storage permission is needed to save a photo", Toast.LENGTH_LONG).show()
     }
 
+    val suggestedSong = when (type) {
+        ReplayType.ARTISTS -> current?.artists?.firstOrNull()?.soundtrackName
+        ReplayType.SONGS, ReplayType.BOTH -> current?.songs?.firstOrNull()?.name
+    }
+    var addMusic by remember { mutableStateOf(false) }
+    var audio by remember(suggestedSong, type, range) { mutableStateOf<Uri?>(null) }
+    var audioDuration by remember(audio) { mutableLongStateOf(0L) }
+    var clipStart by remember(audio) { mutableLongStateOf(0L) }
+    var savedVideo by remember { mutableStateOf<Uri?>(null) }
+    var videoJob by remember { mutableStateOf<Job?>(null) }
+    var error by remember(audio) { mutableStateOf<String?>(null) }
+    val chooseAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) audio = uri
+    }
+    LaunchedEffect(audio) {
+        val chosen = audio ?: return@LaunchedEffect
+        try {
+            audioDuration = replayAudioDuration(context, chosen)
+            clipStart = (audioDuration - REPLAY_CLIP_MS) / 2
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            error = "Choose a readable audio file at least 15 seconds long."
+        }
+    }
+
     Scaffold(topBar = { TopAppBar(title = { Text("AzMusic Replay") }, navigationIcon = {
         IconButton(onClick = close) { Icon(Icons.Filled.ArrowBack, "Back") }
     }) }) { padding ->
@@ -195,6 +221,64 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             } finally { busy = false }
                         }
                     }) { Text("Share") }
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Add Music", Modifier.weight(1f))
+                        Switch(checked = addMusic, onCheckedChange = { addMusic = it }, enabled = !busy)
+                    }
+                    if (addMusic) {
+                        if (!suggestedSong.isNullOrBlank()) Text("Suggested soundtrack: $suggestedSong")
+                        Text("Choose an audio file you have permission to clip and share.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled = !busy, onClick = { chooseAudio.launch("audio/*") }) {
+                            Text(if (audio == null) "Choose audio" else "Change audio")
+                        }
+                        if (audioDuration > REPLAY_CLIP_MS) {
+                            Text("Clip: ${clipStart / 1000}s–${(clipStart + REPLAY_CLIP_MS) / 1000}s")
+                            Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
+                                valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
+                        }
+                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Button(enabled = !busy && preview != null && audioDuration >= REPLAY_CLIP_MS, onClick = {
+                            val bitmap = preview ?: return@Button
+                            val chosen = audio ?: return@Button
+                            val start = clipStart
+                            busy = true
+                            error = null
+                            savedVideo = null
+                            videoJob = scope.launch {
+                                try {
+                                    savedVideo = saveReplayVideo(context, bitmap, chosen, start)
+                                    Toast.makeText(context, "Video saved to Movies", Toast.LENGTH_SHORT).show()
+                                } catch (_: TimeoutCancellationException) {
+                                    error = "Video export timed out."
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (_: Exception) {
+                                    error = "Could not export this clip. Check storage and try another audio file."
+                                } finally {
+                                    videoJob = null
+                                    busy = false
+                                }
+                            }
+                        }) { Text("Download 15-sec Video") }
+                        if (videoJob != null) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            TextButton(onClick = { videoJob?.cancel() }) { Text("Cancel export") }
+                        }
+                        savedVideo?.let { uri ->
+                            TextButton(onClick = {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    this.type = "video/mp4"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    clipData = ClipData.newUri(context.contentResolver, "AzMusic Replay", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share AzMusic Replay"))
+                            }) { Text("Share video") }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }

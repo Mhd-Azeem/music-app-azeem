@@ -1,6 +1,5 @@
 package com.wavelength.music.data.cache
 
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +8,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private class Entry<V>(val value: V, val cachedAtMs: Long)
+private class Entry<V>(val value: V, val cachedAtMs: Long, val lifetimeMs: Long)
+private class KeyLock(val mutex: Mutex = Mutex(), var users: Int = 0)
 
 /**
  * In-memory stale-while-revalidate cache for repository-level network calls, mirroring the
@@ -23,10 +23,38 @@ private class Entry<V>(val value: V, val cachedAtMs: Long)
  * overlapping queries).
  */
 class TtlCache<K : Any, V>(
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val maxEntries: Int = 256,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
-    private val entries = ConcurrentHashMap<K, Entry<V>>()
-    private val locks = ConcurrentHashMap<K, Mutex>()
+    private val guard = Any()
+    private val entries = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
+    private val locks = mutableMapOf<K, KeyLock>()
+
+    init { require(maxEntries > 0) }
+
+    private fun lookup(key: K) = synchronized(guard) {
+        entries[key]?.takeIf { clock() - it.cachedAtMs < it.lifetimeMs }
+            ?: entries.remove(key).let { null }
+    }
+
+    private fun store(key: K, value: V, lifetimeMs: Long): V {
+        synchronized(guard) {
+            val now = clock()
+            entries.values.removeAll { now - it.cachedAtMs >= it.lifetimeMs }
+            entries[key] = Entry(value, now, lifetimeMs)
+            while (entries.size > maxEntries) entries.remove(entries.keys.first())
+        }
+        return value
+    }
+
+    private fun acquire(key: K) = synchronized(guard) {
+        locks.getOrPut(key) { KeyLock() }.also { it.users++ }
+    }
+
+    private fun release(key: K, lock: KeyLock) = synchronized(guard) {
+        if (--lock.users == 0) locks.remove(key)
+    }
 
     /** [forceRefresh] skips both the fresh and stale hits below and always blocks on [fetch] for a
      * genuine call, still deduplicated via the same per-key lock — for callers like pull-to-refresh
@@ -38,48 +66,44 @@ class TtlCache<K : Any, V>(
         forceRefresh: Boolean = false,
         fetch: suspend () -> V
     ): V {
-        if (!forceRefresh) {
-            val cached = entries[key]
-            val ageMs = cached?.let { System.currentTimeMillis() - it.cachedAtMs }
-
-            if (cached != null && ageMs != null) {
-                if (ageMs < freshForMs) return cached.value
-                if (ageMs < freshForMs + staleForMs) {
-                    refreshInBackground(key, fetch)
-                    return cached.value
-                }
+        val initial = lookup(key)
+        val lifetimeMs = freshForMs + staleForMs
+        if (!forceRefresh && initial != null) {
+            if (clock() - initial.cachedAtMs >= freshForMs) {
+                refreshInBackground(key, initial, lifetimeMs, fetch)
             }
+            return initial.value
         }
 
-        val lock = locks.getOrPut(key) { Mutex() }
-        return lock.withLock {
-            // Another caller may have already populated this key while we were waiting for the lock.
-            val recheck = entries[key]
-            val recheckAgeMs = recheck?.let { System.currentTimeMillis() - it.cachedAtMs }
-            if (!forceRefresh && recheck != null && recheckAgeMs != null && recheckAgeMs < freshForMs + staleForMs) {
-                recheck.value
-            } else {
-                val fresh = fetch()
-                entries[key] = Entry(fresh, System.currentTimeMillis())
-                fresh
+        val lock = acquire(key)
+        return try {
+            lock.mutex.withLock {
+                val current = lookup(key)
+                if (current != null && (!forceRefresh || current !== initial)) current.value
+                else store(key, fetch(), lifetimeMs)
             }
+        } finally {
+            release(key, lock)
         }
     }
 
-    private fun refreshInBackground(key: K, fetch: suspend () -> V) {
-        val lock = locks.getOrPut(key) { Mutex() }
-        if (!lock.tryLock()) return // a refresh (or a cold fetch) for this key is already in flight
+    private fun refreshInBackground(key: K, stale: Entry<V>, lifetimeMs: Long, fetch: suspend () -> V) {
+        val lock = acquire(key)
+        if (!lock.mutex.tryLock()) {
+            release(key, lock)
+            return
+        }
         scope.launch {
             try {
-                val fresh = fetch()
-                entries[key] = Entry(fresh, System.currentTimeMillis())
+                if (lookup(key) === stale) store(key, fetch(), lifetimeMs)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Keep serving the last good cached value; the next call will retry.
-            } finally {
-                lock.unlock()
+                // The cached value remains usable until its expiry.
             }
+        }.invokeOnCompletion {
+            lock.mutex.unlock()
+            release(key, lock)
         }
     }
 }

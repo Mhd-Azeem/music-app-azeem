@@ -10,9 +10,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import com.wavelength.music.data.cache.CatalogRetryInterceptor
+import okhttp3.Dispatcher
 import okhttp3.Cache
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.File
@@ -34,19 +35,14 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(@ApplicationContext context: Context): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BASIC
-            } else {
-                HttpLoggingInterceptor.Level.NONE
-            }
-        }
         // Transparently honors the backend's Cache-Control headers (max-age, stale-while-revalidate),
         // so responses survive process death and app restarts without any repository-level bookkeeping.
         val httpCache = Cache(File(context.cacheDir, "http_cache"), 25L * 1024 * 1024)
         return OkHttpClient.Builder()
             .cache(httpCache)
-            .addInterceptor(logging)
+            .dispatcher(Dispatcher().apply { maxRequests = 12; maxRequestsPerHost = 4 })
+            .addInterceptor(CatalogRetryInterceptor())
+            .callTimeout(55, TimeUnit.SECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
