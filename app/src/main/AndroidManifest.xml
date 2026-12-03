@@ -19,9 +19,6 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
-
     <application
         android:name=".WavelengthApp"
         android:allowBackup="true"
@@ -250,8 +247,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/music_widget_info" />
         </receiver>
-
-        <service android:name=".voice.VoiceActivationService" android:exported="false" android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>
