@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        updateWatcher?.cancel()
+        updateWatcher = null
         getSharedPreferences(FloatingIslandService.VISIBILITY_PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(FloatingIslandService.KEY_APP_VISIBLE, false).apply()
         sendBroadcast(
@@ -529,14 +531,9 @@ class MainActivity : ComponentActivity() {
         if (updateWatcher?.isActive == true) return
         updateWatcher = lifecycleScope.launch {
             // Stay lightweight: DownloadManager status changes are slow compared with UI frames.
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
-                    if (tryLaunchDownloadedUpdate(downloadId)) {
-                        updateWatcher?.cancel()
-                        break
-                    }
-                    delay(500L)
-                }
+            while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
+                if (tryLaunchDownloadedUpdate(downloadId)) return@launch
+                delay(500L)
             }
         }
     }
