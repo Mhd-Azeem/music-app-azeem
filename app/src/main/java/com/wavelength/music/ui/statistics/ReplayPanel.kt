@@ -176,8 +176,8 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
             awaitCancellation()
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (_: ReplayAudioUnavailable) {
-            audioProblem = "This recording is unavailable for Replay video export."
+        } catch (failure: ReplayAudioUnavailable) {
+            audioProblem = failure.message
         } catch (_: Exception) {
             audioProblem = "Could not prepare the soundtrack. Check your connection and try again."
         } finally {
@@ -205,6 +205,8 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                 error = "Video export timed out. Try again."
             } catch (cancel: CancellationException) {
                 throw cancel
+            } catch (failure: ReplayAudioUnavailable) {
+                error = failure.message
             } catch (_: Exception) {
                 error = "Could not export the video. Check available storage and try again."
             } finally {

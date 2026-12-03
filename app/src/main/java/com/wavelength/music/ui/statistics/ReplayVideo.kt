@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -54,13 +55,33 @@ internal const val REPLAY_CLIP_MS = 15_000L
 internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
     withContext(Dispatchers.IO) {
         require(uri.scheme == "file" || uri.scheme == "content")
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, uri, null)
+            if (extractor.drmInitData != null) {
+                throw ReplayAudioUnavailable("The approved audio is protected and cannot be exported.")
+            }
+            val audioIndex = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: throw ReplayAudioUnavailable("The approved file has no supported audio track.")
+            extractor.selectTrack(audioIndex)
+            if (extractor.sampleTime < 0) throw ReplayAudioUnavailable("The approved audio track is empty.")
+            if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0) {
+                throw ReplayAudioUnavailable("The approved audio contains an encrypted track.")
+            }
+        } catch (_: java.io.IOException) {
+            throw ReplayAudioUnavailable("Android could not read the approved audio file.")
+        } finally {
+            extractor.release()
+        }
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
-            require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes")
-            require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes")
+            if (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") {
+                throw ReplayAudioUnavailable("The approved source must be an audio-only file.")
+            }
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                ?.takeIf { it >= REPLAY_CLIP_MS } ?: error("Replay audio must be at least 15 seconds long")
+                ?.takeIf { it >= REPLAY_CLIP_MS } ?: throw ReplayAudioUnavailable("The approved audio is shorter than 15 seconds or has no readable duration.")
         } finally {
             retriever.release()
         }

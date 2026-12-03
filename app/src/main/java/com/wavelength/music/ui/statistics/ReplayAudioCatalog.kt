@@ -3,6 +3,8 @@ package com.wavelength.music.ui.statistics
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-internal class ReplayAudioUnavailable : IllegalStateException()
+internal class ReplayAudioUnavailable(message: String) : IllegalStateException(message)
 
 /** This bundled catalog is curated from recordings licensed for clipping and sharing. */
 internal object ReplayAudioCatalog {
@@ -25,27 +27,65 @@ internal object ReplayAudioCatalog {
 
     suspend fun prepare(context: Context, trackId: String, downloadedPath: String?, target: File): File =
         withContext(Dispatchers.IO) {
-            val catalog = context.assets.open("replay_audio_catalog.json").bufferedReader().use {
-                JSONObject(it.readText())
+            val catalog = try {
+                context.assets.open("replay_audio_catalog.json").bufferedReader().use {
+                    JSONObject(it.readText())
+                }
+            } catch (_: IOException) {
+                throw ReplayAudioUnavailable("AzMusic could not read its Replay audio catalog.")
+            } catch (_: org.json.JSONException) {
+                throw ReplayAudioUnavailable("The Replay audio catalog is invalid.")
             }
-            val entry = catalog.optJSONObject(trackId) ?: throw ReplayAudioUnavailable()
-            val url = entry.optString("url").toHttpUrlOrNull()?.takeIf { it.isHttps }
-                ?: throw ReplayAudioUnavailable()
+            val entry = catalog.optJSONObject(trackId) ?: throw ReplayAudioUnavailable(
+                "This song can play in AzMusic, but its source has no approved Replay export entry."
+            )
             val digest = entry.optString("sha256").lowercase()
-            if (!digest.matches(Regex("[0-9a-f]{64}"))) throw ReplayAudioUnavailable()
+            if (!digest.matches(Regex("[0-9a-f]{64}"))) {
+                throw ReplayAudioUnavailable("The approved recording is missing a valid checksum.")
+            }
+            val source = entry.optString("url")
+            val url = source.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
             var ready = false
             try {
                 val downloaded = downloadedPath?.let(Uri::parse)?.path?.let(::File)
                     ?.takeIf { it.isFile && it.length() in 1..MAX_AUDIO_BYTES }
-                if (downloaded != null && copyVerified(downloaded.inputStream(), target, digest)) {
+                val downloadMatches = if (downloaded == null) false else {
+                    try {
+                        copyVerified(downloaded.inputStream(), target, digest)
+                    } catch (_: IOException) {
+                        false
+                    }
+                }
+                coroutineContext.ensureActive()
+                if (downloadMatches) {
                     ready = true
                     return@withContext target
                 }
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    check(response.isSuccessful)
-                    val body = checkNotNull(response.body)
-                    check(body.contentLength() <= MAX_AUDIO_BYTES)
-                    check(copyVerified(body.byteStream(), target, digest))
+                if (url == null) {
+                    throw ReplayAudioUnavailable(when {
+                        source.isNotBlank() -> "The approved online source is not a valid HTTPS address."
+                        downloaded != null -> "The in-app download could not be matched to the approved recording."
+                        else -> "The approved copy is missing from your in-app downloads."
+                    })
+                }
+                try {
+                    client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw ReplayAudioUnavailable("The approved audio server returned HTTP ${response.code}.")
+                        }
+                        val body = response.body
+                            ?: throw ReplayAudioUnavailable("The approved audio server returned an empty response.")
+                        if (body.contentLength() > MAX_AUDIO_BYTES) {
+                            throw ReplayAudioUnavailable("The approved audio file exceeds the 64 MB preparation limit.")
+                        }
+                        if (!copyVerified(body.byteStream(), target, digest)) {
+                            throw ReplayAudioUnavailable("The downloaded audio differs from the approved recording.")
+                        }
+                    }
+                } catch (_: SocketTimeoutException) {
+                    throw ReplayAudioUnavailable("The approved audio server timed out. Retry audio to try again.")
+                } catch (_: IOException) {
+                    throw ReplayAudioUnavailable("Could not read or save the approved audio. Check your connection and storage.")
                 }
                 coroutineContext.ensureActive()
                 ready = true
@@ -67,7 +107,9 @@ internal object ReplayAudioCatalog {
                     val size = source.read(buffer)
                     if (size < 0) break
                     written += size
-                    check(written <= MAX_AUDIO_BYTES)
+                    if (written > MAX_AUDIO_BYTES) {
+                        throw ReplayAudioUnavailable("The audio file exceeds the 64 MB preparation limit.")
+                    }
                     digest.update(buffer, 0, size)
                     destination.write(buffer, 0, size)
                 }
