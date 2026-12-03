@@ -53,14 +53,14 @@ internal const val REPLAY_CLIP_MS = 15_000L
 
 internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
     withContext(Dispatchers.IO) {
-        require(uri.scheme == "content")
+        require(uri.scheme == "file" || uri.scheme == "content")
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
             require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes")
             require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes")
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                ?.takeIf { it >= REPLAY_CLIP_MS } ?: error("Choose audio that is at least 15 seconds long")
+                ?.takeIf { it >= REPLAY_CLIP_MS } ?: error("Replay audio must be at least 15 seconds long")
         } finally {
             retriever.release()
         }
@@ -68,11 +68,12 @@ internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
 
 @OptIn(UnstableApi::class)
 internal suspend fun saveReplayVideo(
-    context: Context, poster: Bitmap, audio: Uri, startMs: Long, onProgress: (Int) -> Unit
+    context: Context, poster: Bitmap, audio: Uri?, startMs: Long,
+    onProgress: (Int) -> Unit, onSaving: () -> Unit
 ): Uri =
     withContext(Dispatchers.IO) {
         check(Build.VERSION.SDK_INT >= 29)
-        require(startMs in 0..(replayAudioDuration(context, audio) - REPLAY_CLIP_MS))
+        if (audio != null) require(startMs in 0..(replayAudioDuration(context, audio) - REPLAY_CLIP_MS))
         val work = File.createTempFile("replay-", ".png", context.cacheDir)
         val output = File(context.cacheDir, work.nameWithoutExtension + ".mp4")
         try {
@@ -85,11 +86,13 @@ internal suspend fun saveReplayVideo(
             val image = EditedMediaItem.Builder(MediaItem.Builder()
                 .setUri(Uri.fromFile(work)).setImageDurationMs(REPLAY_CLIP_MS).build())
                 .setFrameRate(30).setEffects(Effects(emptyList(), listOf(motion))).build()
-            val music = EditedMediaItem.Builder(replayAudioClip(audio, startMs)).setRemoveVideo(true)
-                .setEffects(Effects(listOf(ReplayAudioFade()), emptyList())).build()
-            val composition = Composition.Builder(
-                EditedMediaItemSequence(listOf(image)), EditedMediaItemSequence(listOf(music))
-            ).build()
+            val pictureSequence = EditedMediaItemSequence(listOf(image))
+            val sequences = if (audio == null) listOf(pictureSequence) else {
+                val music = EditedMediaItem.Builder(replayAudioClip(audio, startMs)).setRemoveVideo(true)
+                    .setEffects(Effects(listOf(ReplayAudioFade()), emptyList())).build()
+                listOf(pictureSequence, EditedMediaItemSequence(listOf(music)))
+            }
+            val composition = Composition.Builder(sequences).build()
             val result = withTimeout(180_000) {
                 withContext(Dispatchers.Main.immediate) {
                     var transformer: Transformer? = null
@@ -128,8 +131,9 @@ internal suspend fun saveReplayVideo(
                 }
             }
             check(result.videoFrameCount == 450 && result.width == 1080 && result.height == 1920)
-            check(result.durationMs in 14_950L..15_050L && result.audioMimeType == MimeTypes.AUDIO_AAC &&
+            check(result.durationMs in 14_950L..15_050L && (audio == null || result.audioMimeType == MimeTypes.AUDIO_AAC) &&
                 result.videoMimeType == MimeTypes.VIDEO_H264)
+            withContext(Dispatchers.Main.immediate) { onSaving() }
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, "AzMusic-Replay-${System.currentTimeMillis()}.mp4")

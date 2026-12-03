@@ -1,5 +1,6 @@
 package com.wavelength.music.ui.statistics
 
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wavelength.music.data.model.ArtistStat
@@ -48,6 +49,9 @@ class StatisticsViewModel @Inject constructor(
             .map { com.wavelength.music.data.model.aggregateReplay(it) }
             .flowOn(kotlinx.coroutines.Dispatchers.Default)
     fun refreshReplayTime() = listeningTimeRepository.refresh()
+    suspend fun replayDownloadedTrack(id: String) =
+        repository.observeDownloadedTracks().first().firstOrNull { it.id == id }
+
     suspend fun replayTrackMetadata(id: String) = repository.replayTrackMetadata(id)
     suspend fun replayPortrait(name: String, id: String) = repository.replayPortrait(name, id)
 

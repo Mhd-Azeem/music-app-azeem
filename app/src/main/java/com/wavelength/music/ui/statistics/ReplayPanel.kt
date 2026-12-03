@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -131,30 +132,75 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
         else Toast.makeText(context, "Storage permission is needed to save a photo", Toast.LENGTH_LONG).show()
     }
 
-    val suggestedSong = when (type) {
-        ReplayType.ARTISTS -> current?.artists?.firstOrNull()?.soundtrackName
-        ReplayType.SONGS, ReplayType.BOTH -> current?.songs?.firstOrNull()?.name
+    val rankedTrack = when (type) {
+        ReplayType.ARTISTS -> current?.artists?.firstOrNull()
+        ReplayType.SONGS, ReplayType.BOTH -> current?.songs?.firstOrNull()
     }
+    val trackId = rankedTrack?.trackId.orEmpty()
+    val trackName = if (type == ReplayType.ARTISTS) rankedTrack?.soundtrackName else rankedTrack?.name
     var addMusic by remember { mutableStateOf(false) }
-    var audio by remember(suggestedSong, type, range) { mutableStateOf<Uri?>(null) }
-    var audioDuration by remember(audio) { mutableLongStateOf(0L) }
-    var clipStart by remember(audio) { mutableLongStateOf(0L) }
+    var audioAttempt by remember(trackId) { mutableIntStateOf(0) }
+    var audio by remember(trackId, addMusic, audioAttempt) { mutableStateOf<Uri?>(null) }
+    var track by remember(trackId) { mutableStateOf<Track?>(null) }
+    var audioDuration by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
+    var clipStart by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
     var savedVideo by remember { mutableStateOf<Uri?>(null) }
     var videoJob by remember { mutableStateOf<Job?>(null) }
     var videoProgress by remember { mutableIntStateOf(0) }
-    var error by remember(audio) { mutableStateOf<String?>(null) }
-    val chooseAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) audio = uri
-    }
-    LaunchedEffect(audio) {
-        val chosen = audio ?: return@LaunchedEffect
+    var savingVideo by remember { mutableStateOf(false) }
+    var audioProblem by remember(trackId, addMusic, audioAttempt) { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(addMusic, trackId, audioAttempt) {
+        if (!addMusic || trackId.isBlank()) return@LaunchedEffect
+        val target = File(context.cacheDir, "replay-source-${java.util.UUID.randomUUID()}.audio")
         try {
-            audioDuration = replayAudioDuration(context, chosen)
-            clipStart = (audioDuration - REPLAY_CLIP_MS) / 2
+            val downloaded = viewModel.replayDownloadedTrack(trackId)
+            track = withTimeoutOrNull(4500) { viewModel.replayTrackMetadata(trackId) } ?: downloaded
+            val file = ReplayAudioCatalog.prepare(context, trackId, downloaded?.audioUrl, target)
+            val uri = Uri.fromFile(file)
+            val durationMs = replayAudioDuration(context, uri)
+            audio = uri
+            audioDuration = durationMs
+            clipStart = (durationMs - REPLAY_CLIP_MS) / 2
+            awaitCancellation()
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (_: ReplayAudioUnavailable) {
+            audioProblem = "This recording is unavailable for Replay video export."
         } catch (_: Exception) {
-            error = "Choose a readable audio file at least 15 seconds long."
+            audioProblem = "Could not prepare the soundtrack. Check your connection and try again."
+        } finally {
+            // Do not remove the source until an export using it has been stopped.
+            val export = videoJob
+            withContext(NonCancellable + Dispatchers.IO) {
+                export?.cancelAndJoin()
+                target.delete()
+            }
+        }
+    }
+
+    fun exportVideo(bitmap: Bitmap, soundtrack: Uri?, start: Long) {
+        if (busy) return
+        busy = true
+        error = null
+        savingVideo = false
+        savedVideo = null
+        videoProgress = 0
+        videoJob = scope.launch {
+            try {
+                savedVideo = saveReplayVideo(context, bitmap, soundtrack, start,
+                    onProgress = { videoProgress = it }, onSaving = { savingVideo = true })
+            } catch (_: TimeoutCancellationException) {
+                error = "Video export timed out. Try again."
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                error = "Could not export the video. Check available storage and try again."
+            } finally {
+                videoJob = null
+                busy = false
+            }
         }
     }
 
@@ -166,7 +212,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
             item {
                 Text("Listening period", style = MaterialTheme.typography.titleSmall)
                 Box {
-                    OutlinedButton(onClick = { rangeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(enabled = !busy, onClick = { rangeMenu = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(range.label + "  ▾")
                     }
                     DropdownMenu(expanded = rangeMenu, onDismissRequest = { rangeMenu = false }) {
@@ -177,7 +223,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReplayType.entries.forEach { option ->
-                        FilterChip(selected = type == option, onClick = { type = option },
+                        FilterChip(enabled = !busy, selected = type == option, onClick = { type = option },
                             label = { Text(option.label) }, modifier = Modifier.weight(1f))
                     }
                 }
@@ -229,53 +275,48 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                         Switch(checked = addMusic, onCheckedChange = { addMusic = it }, enabled = !busy)
                     }
                     if (addMusic) {
-                        if (!suggestedSong.isNullOrBlank()) Text("Suggested soundtrack: $suggestedSong")
-                        Text("Choose an audio file you have permission to clip and share.",
-                            style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(enabled = !busy, onClick = { chooseAudio.launch("audio/*") }) {
-                            Text(if (audio == null) "Choose audio" else "Change audio")
-                        }
-                        if (audioDuration > REPLAY_CLIP_MS) {
-                            Text("Clip: ${clipStart / 1000}s–${(clipStart + REPLAY_CLIP_MS) / 1000}s")
-                            Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
-                                valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val artwork = track?.albumArtUrl ?: rankedTrack?.art
+                            if (!artwork.isNullOrBlank()) {
+                                AsyncImage(artwork, contentDescription = null, modifier = Modifier.size(56.dp))
+                            }
+                            Column {
+                                Text(track?.name ?: trackName.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                                track?.artistName?.let { Text(it) }
+                            }
                         }
                         val selectedAudio = audio
-                        if (selectedAudio != null && audioDuration >= REPLAY_CLIP_MS) {
-                            ReplayAudioPreview(selectedAudio, clipStart, enabled = !busy)
-                        }
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        Button(enabled = !busy && preview != null && audioDuration >= REPLAY_CLIP_MS, onClick = {
-                            val bitmap = preview ?: return@Button
-                            val chosen = audio ?: return@Button
-                            val start = clipStart
-                            busy = true
-                            error = null
-                            savedVideo = null
-                            videoProgress = 0
-                            videoJob = scope.launch {
-                                try {
-                                    savedVideo = saveReplayVideo(context, bitmap, chosen, start) { videoProgress = it }
-                                    Toast.makeText(context, "Video saved to Movies", Toast.LENGTH_SHORT).show()
-                                } catch (_: TimeoutCancellationException) {
-                                    error = "Video export timed out."
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (_: Exception) {
-                                    android.util.Log.w("AzMusicDiagnostics", "Replay video export failed")
-                                    error = "Could not export this clip. Check storage and try another audio file."
-                                } finally {
-                                    videoJob = null
-                                    busy = false
-                                }
+                        when {
+                            trackId.isBlank() -> Text("Play some songs to select a Replay soundtrack.")
+                            audioProblem != null -> {
+                                Text(audioProblem.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(enabled = !busy, onClick = { audioAttempt++ }) { Text("Retry audio") }
                             }
-                        }) { Text("Download 15-sec Video") }
-                        if (videoJob != null) {
-                            LinearProgressIndicator(progress = { videoProgress / 100f }, modifier = Modifier.fillMaxWidth())
-                            Text("Exporting… $videoProgress%")
-                            TextButton(onClick = { videoJob?.cancel() }) { Text("Cancel export") }
+                            selectedAudio == null || audioDuration < REPLAY_CLIP_MS -> Text("Preparing audio…")
+                            else -> {
+                                Text("Clip: ${clipStart / 1000.0}s–${(clipStart + REPLAY_CLIP_MS) / 1000.0}s")
+                                if (audioDuration > REPLAY_CLIP_MS) {
+                                    Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
+                                        valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
+                                }
+                                ReplayAudioPreview(selectedAudio, clipStart, enabled = !busy)
+                            }
                         }
-                        savedVideo?.let { uri ->
+                    }
+                    Button(enabled = !busy && preview != null &&
+                        (!addMusic || (audio != null && audioDuration >= REPLAY_CLIP_MS)), onClick = {
+                        val bitmap = preview ?: return@Button
+                        exportVideo(bitmap, if (addMusic) audio ?: return@Button else null, clipStart)
+                    }) { Text(if (addMusic) "Export Video" else "Export Video Without Music") }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (videoJob != null) {
+                        LinearProgressIndicator(progress = { videoProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text(if (savingVideo) "Saving video…" else "Rendering video… $videoProgress%")
+                        TextButton(onClick = { videoJob?.cancel() }) { Text("Cancel export") }
+                    }
+                    savedVideo?.let { uri ->
+                        Text("Export completed")
+                        Row {
                             TextButton(onClick = {
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     this.type = "video/mp4"
@@ -285,6 +326,15 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                                 }
                                 context.startActivity(Intent.createChooser(intent, "Share AzMusic Replay"))
                             }) { Text("Share video") }
+                            TextButton(onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                try {
+                                    context.startActivity(intent)
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    Toast.makeText(context, "No video player is available.", Toast.LENGTH_SHORT).show()
+                                }
+                            }) { Text("Open video") }
                         }
                     }
                 }
