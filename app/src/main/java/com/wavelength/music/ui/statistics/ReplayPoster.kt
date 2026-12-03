@@ -9,7 +9,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.sin
 
-private val lime = 0xffb7f34c.toInt()
+private val lime = 0xffa4ce78.toInt()
 private val paper = 0xfff5f7f5.toInt()
 private val muted = 0xffccd9d0.toInt()
 private val dark = 0xff091310.toInt()
@@ -63,7 +63,7 @@ private class ReplayPainter(private val canvas: Canvas) {
         glow(60f, 90f, 400f); glow(1030f, 1880f, 500f)
         for (i in 0..25) {
             val d = i * 5.0f
-            color(if (i == 0) 0x99b7f34c.toInt() else 0x205b9d35)
+            color(if (i == 0) 0x6696b96b.toInt() else 0x205b9d35)
             paint.style = Paint.Style.STROKE; paint.strokeWidth = if (i == 0) 4f else 1.5f
             val top = Path().apply { moveTo(-30f, 290f + d); cubicTo(190f, 210f + d, 195f, -20f + d, 500f, -100f + d) }
             val bottom = Path().apply { moveTo(-30f, 1740f + d); cubicTo(310f, 2110f + d, 780f, 1620f + d, 1110f, 1800f + d) }
@@ -73,7 +73,7 @@ private class ReplayPainter(private val canvas: Canvas) {
     }
     private fun glow(x: Float, y: Float, r: Float) {
         color(Color.WHITE)
-        paint.shader = RadialGradient(x, y, r, intArrayOf(0x785aab22, 0x2066a125, 0x0066a125), null, Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(x, y, r, intArrayOf(0x285a8b42, 0x10668a45, 0x00668a45), null, Shader.TileMode.CLAMP)
         canvas.drawCircle(x, y, r, paint); paint.shader = null
     }
     fun text(value: String, x: Float, y: Float, w: Float, h: Float, size: Float, tint: Int = paper, bold: Boolean = true, align: Layout.Alignment = Layout.Alignment.ALIGN_CENTER) {
@@ -154,9 +154,9 @@ private class ReplayPainter(private val canvas: Canvas) {
         canvas.save()
         canvas.rotate(if(rank==1) -3f else if(rank==2) 3f else if(rank==3) -2f else if(rank==5) 2f else 0f,x+w/2,y+h/2)
         val bounds = RectF(x,y,x+w,y+h)
-        gradient(RectF(x-10f,y+14f,x+w+10f,y+h+15f),30f,intArrayOf(0xff426e43.toInt(),0xff10291a.toInt(),0xff28572a.toInt()))
-        gradient(RectF(x-5f,y+8f,x+w+5f,y+h+9f),30f,intArrayOf(0xff709b66.toInt(),0xff10291a.toInt()))
-        color(0xaa000000.toInt()); paint.setShadowLayer(13f,0f,6f,0x885aab22.toInt()); canvas.drawRoundRect(bounds,30f,30f,paint); paint.clearShadowLayer()
+        gradient(RectF(x-10f,y+14f,x+w+10f,y+h+15f),30f,intArrayOf(0xff38523d.toInt(),0xff10291a.toInt(),0xff28572a.toInt()))
+        gradient(RectF(x-5f,y+8f,x+w+5f,y+h+9f),30f,intArrayOf(0xff526c50.toInt(),0xff10291a.toInt()))
+        color(0xaa000000.toInt()); paint.setShadowLayer(10f,0f,6f,0x385a8b42.toInt()); canvas.drawRoundRect(bounds,30f,30f,paint); paint.clearShadowLayer()
         gradient(bounds,30f,intArrayOf(lime,0xff54796a.toInt(),0xff254d36.toInt(),lime))
         val inner=RectF(x+4,y+4,x+w-4,y+h-4)
         gradient(inner,26f,intArrayOf(0xff172a23.toInt(),0xff0c1915.toInt(),0xff07130e.toInt()))
@@ -178,7 +178,7 @@ private class ReplayPainter(private val canvas: Canvas) {
             text(initials,picture.left,picture.top,picture.width(),picture.height(), minOf(100f,w*.28f),lime)
         }
         val rankW=if(w<200f) 70f else 105f
-        gradient(RectF(x+6,y+6,x+rankW,y+59f),18f,intArrayOf(lime,0xff79bc37.toInt()))
+        gradient(RectF(x+6,y+6,x+rankW,y+59f),18f,intArrayOf(lime,0xff719a53.toInt()))
         text("#"+rank,x+8,y+7,rankW-12,50f,if(w<200f) 30f else 40f,dark)
         val bodyTop=picture.bottom+7f
         val footer=12f
