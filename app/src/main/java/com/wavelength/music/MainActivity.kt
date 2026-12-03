@@ -47,7 +47,9 @@ import coil.request.ImageRequest
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.wavelength.music.ui.components.OfflineBanner
 import com.wavelength.music.playback.FloatingIslandService
 import com.wavelength.music.data.repository.VisualThemeMode
@@ -63,6 +65,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,6 +82,8 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private var updateDownloadReceiver: BroadcastReceiver? = null
+    private var updateWatcher: Job? = null
+    private var updateRetryCount by mutableStateOf(0)
     private val updaterClient by lazy { OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
     private val updaterPrefs by lazy {
         getSharedPreferences("azmusic_updater", Context.MODE_PRIVATE)
@@ -136,11 +141,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-            var updateDismissed by remember { mutableStateOf(false) }
+            var dismissedBuild by remember(updateRetryCount) { mutableStateOf<Long?>(null) }
             var showSplash by remember { mutableStateOf(savedInstanceState == null && settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL) }
 
             LaunchedEffect(Unit) {
-                updateInfo = checkForUpdate()
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (true) {
+                        val available = checkForUpdate()
+                        if (available != null) updateInfo = available
+                        delay(UPDATE_CHECK_INTERVAL_MS)
+                    }
+                }
             }
 
             LaunchedEffect(showSplash) {
@@ -297,9 +308,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val available = updateInfo
-                if (available != null && !updateDismissed) {
+                if (available != null && available.buildNumber != dismissedBuild) {
                     AlertDialog(
-                        onDismissRequest = { updateDismissed = true },
+                        onDismissRequest = { dismissedBuild = available.buildNumber },
                         title = { Text("AzMusic update available") },
                         text = {
                             Text(
@@ -308,7 +319,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         dismissButton = {
-                            TextButton(onClick = { updateDismissed = true }) {
+                            TextButton(onClick = { dismissedBuild = available.buildNumber }) {
                                 Text("Later")
                             }
                         },
@@ -323,7 +334,7 @@ class MainActivity : ComponentActivity() {
                                         .apply()
                                     openUnknownAppsSettings()
                                 }
-                                updateDismissed = true
+                                dismissedBuild = available.buildNumber
                             }) {
                                 Text("Download & install")
                             }
@@ -369,7 +380,7 @@ class MainActivity : ComponentActivity() {
 
         val pendingDownloadId = updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L)
         if (pendingDownloadId != -1L) {
-            tryLaunchDownloadedUpdate(pendingDownloadId)
+            watchDownloadAndLaunchInstaller(pendingDownloadId)
             return
         }
 
@@ -387,7 +398,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val age = now - updaterPrefs.getLong("last_release_check", 0L)
-        if (age in 0 until 30 * 60_000L) {
+        if (age in 0 until UPDATE_CHECK_INTERVAL_MS) {
             val cachedBuild = updaterPrefs.getLong("cached_release_build", -1L)
             val cachedUrl = updaterPrefs.getString("cached_release_url", null)
             return@withContext if (cachedBuild > BuildConfig.VERSION_CODE && cachedUrl != null) {
@@ -471,7 +482,13 @@ class MainActivity : ComponentActivity() {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName)
 
-        val downloadId = downloadManager.enqueue(request)
+        val downloadId = try {
+            downloadManager.enqueue(request)
+        } catch (_: RuntimeException) {
+            Toast.makeText(this, "Could not start the update download. Please try again.", Toast.LENGTH_LONG).show()
+            updateRetryCount++
+            return
+        }
         updaterPrefs.edit().putLong(KEY_PENDING_DOWNLOAD_ID, downloadId).apply()
         Toast.makeText(this, "AzMusic update downloading…", Toast.LENGTH_SHORT).show()
 
@@ -509,46 +526,52 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun watchDownloadAndLaunchInstaller(downloadId: Long) {
-        lifecycleScope.launch {
+        if (updateWatcher?.isActive == true) return
+        updateWatcher = lifecycleScope.launch {
             // Stay lightweight: DownloadManager status changes are slow compared with UI frames.
-            while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
-                if (tryLaunchDownloadedUpdate(downloadId)) return@launch
-                delay(500L)
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
+                    if (tryLaunchDownloadedUpdate(downloadId)) {
+                        updateWatcher?.cancel()
+                        break
+                    }
+                    delay(500L)
+                }
             }
         }
     }
 
     private fun tryLaunchDownloadedUpdate(downloadId: Long): Boolean {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !canInstallPackages()) return false
         if (updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != downloadId) return false
         val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val cursor = downloadManager.query(DownloadManager.Query().setFilterById(downloadId))
-            ?: return false
-
-        cursor.use {
-            if (!it.moveToFirst()) return false
-            val statusColumn = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            if (statusColumn < 0) return false
-
-            when (it.getInt(statusColumn)) {
-                DownloadManager.STATUS_SUCCESSFUL -> {
-                    val uri = downloadManager.getUriForDownloadedFile(downloadId) ?: return false
-                    updaterPrefs.edit().remove(KEY_PENDING_DOWNLOAD_ID).apply()
-                    unregisterUpdateDownloadReceiver()
+        val query = DownloadManager.Query().setFilterById(downloadId)
+        val status = downloadManager.query(query)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            else null
+        }
+        when (status) {
+            DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> return false
+            DownloadManager.STATUS_SUCCESSFUL -> {
+                val uri = downloadManager.getUriForDownloadedFile(downloadId)
+                if (uri != null) {
+                    finishUpdateDownload()
                     launchPackageInstaller(uri)
                     return true
                 }
-                DownloadManager.STATUS_FAILED -> {
-                    updaterPrefs.edit().remove(KEY_PENDING_DOWNLOAD_ID).apply()
-                    unregisterUpdateDownloadReceiver()
-                    Toast.makeText(
-                        this,
-                        "Update download failed. Please try again.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
             }
         }
-        return false
+        finishUpdateDownload()
+        updateRetryCount++
+        Toast.makeText(this, "Update download is unavailable. Please try again.", Toast.LENGTH_LONG).show()
+        return true
+    }
+
+    private fun finishUpdateDownload() {
+        updaterPrefs.edit().remove(KEY_PENDING_DOWNLOAD_ID).apply()
+        updateWatcher?.cancel()
+        updateWatcher = null
+        unregisterUpdateDownloadReceiver()
     }
 
     private fun launchPackageInstaller(uri: Uri) {
@@ -582,6 +605,7 @@ class MainActivity : ComponentActivity() {
     )
 
     private companion object {
+        const val UPDATE_CHECK_INTERVAL_MS = 2 * 60_000L
         const val KEY_PENDING_DOWNLOAD_ID = "pending_update_download_id"
         const val KEY_PENDING_APK_URL = "pending_update_apk_url"
         const val KEY_PENDING_BUILD_NUMBER = "pending_update_build_number"
