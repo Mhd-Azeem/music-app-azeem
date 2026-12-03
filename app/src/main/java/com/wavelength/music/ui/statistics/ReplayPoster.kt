@@ -35,9 +35,8 @@ internal fun renderReplayPoster(type: ReplayType, songs: List<PosterCard>, artis
     } else {
         p.heading(if (type == ReplayType.SONGS) "My Top 5 Songs" else "My Top 5 Artists", 250f)
         p.twoThree(if (type == ReplayType.SONGS) songs else artists, 350f, 570f, 472f)
-        p.stats(duration, plays, 1480f)
+        p.stats(duration, plays, 1510f)
     }
-    p.text("AzMusic", 290f, 1800f, 500f, 65f, 48f, paper, true)
     return result
 }
 
@@ -81,7 +80,7 @@ private class ReplayPainter(private val canvas: Canvas) {
         if (value.isBlank() || w < 1 || h < 1) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = tint
-            typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = if (bold) Typeface.create("sans-serif-medium", Typeface.BOLD) else Typeface.create("sans-serif", Typeface.NORMAL)
         }
         var font = size
         var layout: StaticLayout
@@ -100,13 +99,30 @@ private class ReplayPainter(private val canvas: Canvas) {
         }
         canvas.save(); canvas.translate(x, y + (h - layout.height).coerceAtLeast(0f) / 2f); layout.draw(canvas); canvas.restore()
     }
+    private fun mark(x: Float, y: Float, size: Float) {
+        canvas.save()
+        canvas.translate(x,y)
+        canvas.scale(size/100f,size/100f)
+        rounded(RectF(0f,0f,100f,100f),10f,0xff111111.toInt())
+        for (i in 0..1) {
+            color(if(i==0) 0xff43c66a.toInt() else 0xff16aa48.toInt())
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=6f
+            paint.strokeCap=Paint.Cap.ROUND
+            val arc=Path().apply {
+                if(i==0) { moveTo(20f,56f); quadTo(50f,0f,80f,56f) }
+                else { moveTo(27f,69f); quadTo(50f,31f,73f,69f) }
+            }
+            canvas.drawPath(arc,paint)
+        }
+        color(0xff16aa48.toInt())
+        canvas.drawCircle(50f,72f,6f,paint)
+        canvas.restore()
+    }
     fun logo(baseline: Float) {
-        val box = RectF(245f, baseline - 75f, 332f, baseline + 12f)
-        gradient(box, 25f, intArrayOf(lime, 0xff2a7c35.toInt(), dark))
-        color(lime)
-        val triangle = Path().apply { moveTo(273f, baseline - 53f); lineTo(273f, baseline - 10f); lineTo(311f, baseline - 31f); close() }
-        canvas.drawPath(triangle, paint)
-        text("AzMusic", 345f, baseline - 75f, 505f, 85f, 83f, paper, true, Layout.Alignment.ALIGN_NORMAL)
+        mark(245f,baseline-75f,87f)
+        text("Az",345f,baseline-75f,105f,85f,83f,paper,true,Layout.Alignment.ALIGN_NORMAL)
+        text("Music",450f,baseline-75f,390f,85f,83f,lime,true,Layout.Alignment.ALIGN_NORMAL)
     }
     fun waveform(x: Float, y: Float, w: Float, h: Float) {
         for (i in 0..36) {
@@ -126,21 +142,26 @@ private class ReplayPainter(private val canvas: Canvas) {
     fun twoThree(items: List<PosterCard>, top: Float, large: Float, small: Float) {
         if (items.isEmpty()) { empty(top,large+small+25f); return }
         val first = minOf(2,items.size)
-        val largeW = 464f
-        val firstX = (1080f-first*largeW-(first-1)*24f)/2
-        for(i in 0 until first) card(items[i],i+1,firstX+i*(largeW+24f),top,largeW,large)
+        val largeW = 486f
+        val firstX = (1080f-first*largeW-(first-1)*(-8f))/2
+        for(i in 0 until first) card(items[i],i+1,firstX+i*(largeW-8f),top,largeW,large)
         val rest = (items.size-first).coerceAtMost(3)
-        val smallW=319f
-        val restX=(1080f-rest*smallW-(rest-1)*18f)/2
-        for(i in 0 until rest) card(items[i+first],i+first+1,restX+i*(smallW+18f),top+large+24f,smallW,small)
+        val smallW=330f
+        val restX=(1080f-rest*smallW-(rest-1)*4f)/2
+        for(i in 0 until rest) card(items[i+first],i+first+1,restX+i*(smallW+4f),top+large+24f,smallW,small)
     }
     fun card(item: PosterCard, rank: Int, x: Float, y: Float, w: Float, h: Float) {
+        canvas.save()
+        canvas.rotate(if(rank==1) -3f else if(rank==2) 3f else if(rank==3) -2f else if(rank==5) 2f else 0f,x+w/2,y+h/2)
         val bounds = RectF(x,y,x+w,y+h)
+        gradient(RectF(x-10f,y+14f,x+w+10f,y+h+15f),30f,intArrayOf(0xff426e43.toInt(),0xff10291a.toInt(),0xff28572a.toInt()))
+        gradient(RectF(x-5f,y+8f,x+w+5f,y+h+9f),30f,intArrayOf(0xff709b66.toInt(),0xff10291a.toInt()))
         color(0xaa000000.toInt()); paint.setShadowLayer(13f,0f,6f,0x885aab22.toInt()); canvas.drawRoundRect(bounds,30f,30f,paint); paint.clearShadowLayer()
         gradient(bounds,30f,intArrayOf(lime,0xff54796a.toInt(),0xff254d36.toInt(),lime))
         val inner=RectF(x+4,y+4,x+w-4,y+h-4)
         gradient(inner,26f,intArrayOf(0xff172a23.toInt(),0xff0c1915.toInt(),0xff07130e.toInt()))
-        val picture=RectF(x+9f,y+9f,x+w-9f,y+h*(if(w<200f) .49f else .57f))
+        val rail = if(w<200f) 30f else 48f
+        val picture=RectF(x+12f,y+12f,x+w-rail-12f,y+h*(if(w<200f) .49f else .57f))
         rounded(picture,22f,0xff1c3026.toInt())
         val image=item.bitmap
         if(image!=null) {
@@ -160,15 +181,20 @@ private class ReplayPainter(private val canvas: Canvas) {
         gradient(RectF(x+6,y+6,x+rankW,y+59f),18f,intArrayOf(lime,0xff79bc37.toInt()))
         text("#"+rank,x+8,y+7,rankW-12,50f,if(w<200f) 30f else 40f,dark)
         val bodyTop=picture.bottom+7f
-        val footer=if(w<200f) 33f else 42f
+        val footer=12f
         val playH=if(w<200f) 35f else 40f
         val secondaryH=if(item.card.secondary.isBlank()) 0f else if(h>450f) 40f else 30f
         val nameH=(y+h-footer-playH-secondaryH-bodyTop-10f).coerceAtLeast(35f)
         text(item.card.name,x+12,bodyTop,w-24,nameH,if(w<200f) 26f else if(h>450f) 42f else 34f)
         text(item.card.secondary,x+12,bodyTop+nameH,w-24,secondaryH,28f,muted,false)
         text(NumberFormat.getIntegerInstance(Locale.US).format(item.card.plays)+" plays",x+10,y+h-footer-playH,w-20,playH,if(w<200f) 24f else 32f,lime)
-        rounded(RectF(x+9,y+h-footer,x+w-9,y+h-8),16f,0xff173522.toInt())
-        text("AzMusic",x+12,y+h-footer,w-24,footer-7,if(w<200f) 21f else 26f,paper)
+        canvas.save()
+        canvas.translate(x+w-rail-4f,picture.bottom-8f)
+        canvas.rotate(-90f)
+        mark(0f,0f,rail-8f)
+        text("AzMusic",rail,0f,(picture.height()-rail-18f).coerceAtLeast(1f),rail-8f,if(w<200f) 18f else 27f,lime,true,Layout.Alignment.ALIGN_NORMAL)
+        canvas.restore()
+        canvas.restore()
     }
     fun stats(duration: Long, plays: Int, y: Float) {
         val box=RectF(58f,y,1022f,y+175f)
