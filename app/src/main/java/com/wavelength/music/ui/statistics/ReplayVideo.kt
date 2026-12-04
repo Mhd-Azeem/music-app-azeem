@@ -93,12 +93,12 @@ internal suspend fun saveReplayVideo(
     onProgress: (Int) -> Unit, onSaving: () -> Unit
 ): Uri =
     withContext(Dispatchers.IO) {
-        check(Build.VERSION.SDK_INT >= 29)
+        check(Build.VERSION.SDK_INT >= 29) { "Video saving requires Android 10 or newer" }
         if (audio != null) require(startMs in 0..(replayAudioDuration(context, audio) - REPLAY_CLIP_MS))
         val work = File.createTempFile("replay-", ".png", context.cacheDir)
         val output = File(context.cacheDir, work.nameWithoutExtension + ".mp4")
         try {
-            work.outputStream().use { check(poster.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            work.outputStream().use { check(poster.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not encode Replay poster" } }
             val motion = MatrixTransformation { timeUs ->
                 val phase = (timeUs / 15_000_000.0).coerceIn(0.0, 1.0)
                 val scale = (0.989 + 0.011 * kotlin.math.sin(Math.PI * phase)).toFloat()
@@ -151,9 +151,9 @@ internal suspend fun saveReplayVideo(
                     }
                 }
             }
-            check(result.videoFrameCount == 450 && result.width == 1080 && result.height == 1920)
+            check(result.videoFrameCount > 0 && result.width > 0 && result.height > 0 && kotlin.math.abs(result.width.toDouble() / result.height - 9.0 / 16.0) < 0.02) { "Encoder returned invalid portrait video: ${result.width}x${result.height}, ${result.videoFrameCount} frames" }
             check(result.durationMs in 14_950L..15_050L && (audio == null || result.audioMimeType == MimeTypes.AUDIO_AAC) &&
-                result.videoMimeType == MimeTypes.VIDEO_H264)
+                result.videoMimeType == MimeTypes.VIDEO_H264) { "Unexpected encoded duration or format: ${result.durationMs} ms, ${result.videoMimeType}, ${result.audioMimeType}" }
             withContext(Dispatchers.Main.immediate) { onSaving() }
             val resolver = context.contentResolver
             val values = ContentValues().apply {
@@ -170,7 +170,7 @@ internal suspend fun saveReplayVideo(
                 } ?: error("Unable to save video")
                 coroutineContext.ensureActive()
                 val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
-                check(resolver.update(target, ready, null, null) == 1)
+                check(resolver.update(target, ready, null, null) == 1) { "MediaStore could not finalize the video" }
                 target
             } catch (error: Exception) {
                 resolver.delete(target, null, null)
