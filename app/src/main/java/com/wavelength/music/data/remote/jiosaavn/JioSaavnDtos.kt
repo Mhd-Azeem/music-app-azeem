@@ -27,7 +27,8 @@ data class JioSaavnAlbumRefDto(
 @JsonClass(generateAdapter = true)
 data class JioSaavnArtistRefDto(
     @Json(name = "id") val id: String? = null,
-    @Json(name = "name") val name: String? = null
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "role") val role: String? = null
 )
 
 @JsonClass(generateAdapter = true)
