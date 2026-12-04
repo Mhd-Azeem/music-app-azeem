@@ -11,11 +11,7 @@ fun JioSaavnSongDto.toDomain(): JioSaavnSong = JioSaavnSong(
     imageUrl = image.lastOrNull()?.resolvedUrl ?: image.firstOrNull()?.resolvedUrl.orEmpty(),
     streamUrl = downloadUrl.lastOrNull()?.resolvedUrl ?: downloadUrl.firstOrNull()?.resolvedUrl.orEmpty(),
     language = language.orEmpty().trim().lowercase(),
-    replayCredits = (artists?.primary.orEmpty() + artists?.featured.orEmpty())
-        .ifEmpty { artists?.all.orEmpty() }
-        .filter { !it.name.isNullOrBlank() }
-        .distinctBy { it.id.orEmpty() + it.name }
-        .joinToString("\n") { it.id.orEmpty() + "\t" + it.name.orEmpty().decodeHtmlEntities() }
+    replayCredits = artists.replayEligibleCredits()
 )
 
 private fun JioSaavnArtistsDto?.resolveArtistName(): String {
@@ -31,3 +27,16 @@ private fun String.decodeHtmlEntities(): String = this
     .replace("&#039;", "'")
     .replace("&lt;", "<")
     .replace("&gt;", ">")
+
+private fun JioSaavnArtistsDto?.replayEligibleCredits(): String {
+    val primary = this?.primary.orEmpty() + this?.featured.orEmpty()
+    val all = primary + this?.all.orEmpty()
+    val eligible = all.filter { artist ->
+        val role = artist.role.orEmpty().trim().lowercase()
+        role in setOf("singer", "artist", "primary_artists", "featured_artists", "music", "composer", "music_director", "vocalist", "performer") ||
+            (role.isBlank() && artist in primary && all.none { other ->
+                other.id == artist.id && other.name == artist.name && !other.role.isNullOrBlank()
+            })
+    }.filter { !it.name.isNullOrBlank() }.distinctBy { it.id.orEmpty().ifBlank { it.name.orEmpty() } }
+    return "v2\n" + eligible.joinToString("\n") { it.id.orEmpty() + "\t" + it.name.orEmpty().decodeHtmlEntities() }
+}
