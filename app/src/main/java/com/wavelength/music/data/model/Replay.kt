@@ -79,6 +79,6 @@ private fun replayCredits(row: ReplayCount): List<Credit> {
         val parts = it.split('\t', limit = 2)
         if (parts.size == 2 && parts[1].isNotBlank()) Credit(parts[1].trim(), parts[0].trim()) else null
     }.toList()
-    return structured.ifEmpty { row.artist.split(',', ';').map { Credit(it.trim(), "") } }
+    return (if (row.replayCredits.startsWith("v2\n")) structured else structured.ifEmpty { row.artist.split(',', ';').map { Credit(it.trim(), "") } })
         .filter { it.name.isNotBlank() && replayNameKey(it.name) !in setOf("unknown artist", "unknown", "<unknown>", "various artists") }
 }
