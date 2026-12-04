@@ -1,5 +1,6 @@
 package com.wavelength.music.ui.statistics
 
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -46,7 +47,19 @@ class StatisticsViewModel @Inject constructor(
 
     fun replay(range: com.wavelength.music.data.model.ReplayRange) =
         repository.observeReplayCounts(range.since())
-            .map { com.wavelength.music.data.model.aggregateReplay(it) }
+            .map { rows ->
+                val refreshed = mutableMapOf<String, String>()
+                val legacyIds = rows.filter { it.trackId.startsWith("jiosaavn_") && !it.replayCredits.startsWith("v2\n") }
+                    .groupBy { it.trackId }.entries.sortedByDescending { entry -> entry.value.sumOf { it.playCount } }
+                for ((id, _) in legacyIds.take(30)) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val credits = kotlinx.coroutines.withTimeoutOrNull(2500L) { repository.replayTrackMetadata(id)?.replayCredits }
+                    if (credits != null && credits.startsWith("v2\n")) refreshed[id] = credits
+                }
+                com.wavelength.music.data.model.aggregateReplay(rows.map { row ->
+                    refreshed[row.trackId]?.let { row.copy(replayCredits = it) } ?: row
+                })
+            }
             .flowOn(kotlinx.coroutines.Dispatchers.Default)
     fun refreshReplayTime() = listeningTimeRepository.refresh()
     suspend fun replayDownloadedTrack(id: String) =
