@@ -120,9 +120,21 @@ private class ReplayPainter(private val canvas: Canvas) {
         canvas.restore()
     }
     fun logo(baseline: Float) {
-        mark(245f,baseline-75f,87f)
-        text("Az",345f,baseline-75f,105f,85f,83f,paper,true,Layout.Alignment.ALIGN_NORMAL)
-        text("Music",450f,baseline-75f,390f,85f,83f,lime,true,Layout.Alignment.ALIGN_NORMAL)
+        val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            textSize = 83f
+        }
+        val azWidth = font.measureText("Az")
+        val musicWidth = font.measureText("Music")
+        val totalWidth = 87f + 13f + azWidth + 12f + musicWidth
+        val left = (1080f - totalWidth) / 2f
+        mark(left, baseline - 75f, 87f)
+        val textX = left + 100f
+        val y = baseline - 75f + (85f - font.ascent() - font.descent()) / 2f
+        font.color = paper
+        canvas.drawText("Az", textX, y, font)
+        font.color = lime
+        canvas.drawText("Music", textX + azWidth + 12f, y, font)
     }
     fun waveform(x: Float, y: Float, w: Float, h: Float) {
         for (i in 0..36) {
