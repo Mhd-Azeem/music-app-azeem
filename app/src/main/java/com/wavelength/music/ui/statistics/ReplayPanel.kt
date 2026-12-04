@@ -13,7 +13,6 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -30,7 +28,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -43,7 +40,6 @@ private data class PosterInput(val data: ReplayData, val type: ReplayType, val r
 private data class PosterPictures(val data: ReplayData, val type: ReplayType, val songs: List<PosterCard>, val artists: List<PosterCard>)
 internal data class PosterCard(val card: ReplayCard, val bitmap: Bitmap?)
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
     val context = LocalContext.current
@@ -135,94 +131,6 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
         else Toast.makeText(context, "Storage permission is needed to save a photo", Toast.LENGTH_LONG).show()
     }
 
-    val rankedTrack = when (type) {
-        ReplayType.ARTISTS -> current?.artists?.firstOrNull()
-        ReplayType.SONGS, ReplayType.BOTH -> current?.songs?.firstOrNull()
-    }
-    val trackId = rankedTrack?.trackId.orEmpty()
-    val trackName = if (type == ReplayType.ARTISTS) rankedTrack?.soundtrackName else rankedTrack?.name
-    var addMusic by remember { mutableStateOf(false) }
-    var audioAttempt by remember(trackId) { mutableIntStateOf(0) }
-    var audio by remember(trackId, addMusic, audioAttempt) { mutableStateOf<Uri?>(null) }
-    var track by remember(trackId) { mutableStateOf<Track?>(null) }
-    var audioDuration by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
-    var clipStart by remember(trackId, addMusic, audioAttempt) { mutableLongStateOf(0L) }
-    var waveform by remember(trackId, addMusic, audioAttempt) { mutableStateOf<List<Float>?>(null) }
-    var savedVideo by remember { mutableStateOf<Uri?>(null) }
-    var videoJob by remember { mutableStateOf<Job?>(null) }
-    var videoProgress by remember { mutableIntStateOf(0) }
-    var savingVideo by remember { mutableStateOf(false) }
-    var audioProblem by remember(trackId, addMusic, audioAttempt) { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(addMusic, trackId, audioAttempt) {
-        if (!addMusic || trackId.isBlank()) return@LaunchedEffect
-        val target = File(context.cacheDir, "replay-source-${java.util.UUID.randomUUID()}.audio")
-        try {
-            val downloaded = viewModel.replayDownloadedTrack(trackId)
-            track = withTimeoutOrNull(4500) { viewModel.replayTrackMetadata(trackId) } ?: downloaded
-            val file = ReplayAudioCatalog.prepare(context, trackId, downloaded?.audioUrl, target)
-            val uri = Uri.fromFile(file)
-            val durationMs = replayAudioDuration(context, uri)
-            audio = uri
-            audioDuration = durationMs
-            clipStart = (durationMs - REPLAY_CLIP_MS) / 2
-            waveform = try {
-                readReplayWaveform(file, durationMs)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                null
-            }
-            awaitCancellation()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: ReplayAudioUnavailable) {
-            audioProblem = failure.message
-        } catch (_: Exception) {
-            audioProblem = "Could not prepare the soundtrack. Check your connection and try again."
-        } finally {
-            // Do not remove the source until an export using it has been stopped.
-            val export = videoJob
-            withContext(NonCancellable + Dispatchers.IO) {
-                export?.cancelAndJoin()
-                target.delete()
-            }
-        }
-    }
-
-    fun exportVideo(bitmap: Bitmap, soundtrack: Uri?, start: Long) {
-        if (busy) return
-        busy = true
-        error = null
-        savingVideo = false
-        savedVideo = null
-        videoProgress = 0
-        videoJob = scope.launch {
-            try {
-                savedVideo = saveReplayVideo(context, bitmap, soundtrack, start,
-                    onProgress = { videoProgress = it }, onSaving = { savingVideo = true })
-            } catch (_: TimeoutCancellationException) {
-                error = "Video export timed out. Try again."
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: ReplayAudioUnavailable) {
-                error = failure.message
-            } catch (failure: Exception) {
-                android.util.Log.e("ReplayExport", "Video export failed", failure)
-                error = when (failure) {
-                    is androidx.media3.transformer.ExportException -> "Video encoder failed (${failure.errorCode}): ${failure.cause?.javaClass?.simpleName ?: "media processing error"}."
-                    is java.io.IOException -> "Video file could not be read or written. Check storage and retry."
-                    is IllegalStateException -> failure.message?.takeIf { it.startsWith("Encoder returned") || it.startsWith("Unexpected encoded") || it.startsWith("MediaStore") || it.startsWith("Could not encode") || it.startsWith("Unable to") } ?: "Video processing failed (invalid encoder state)."
-                    else -> "Video export failed (${failure.javaClass.simpleName}). Retry export."
-                }
-            } finally {
-                videoJob = null
-                busy = false
-            }
-        }
-    }
-
     Scaffold(topBar = { TopAppBar(title = { Text("AzMusic Replay") }, navigationIcon = {
         IconButton(onClick = close) { Icon(Icons.Filled.ArrowBack, "Back") }
     }) }) { padding ->
@@ -288,97 +196,8 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                         }
                     }) { Text("Share") }
                 }
-                if (Build.VERSION.SDK_INT >= 29) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Add Music", Modifier.weight(1f))
-                        Switch(checked = addMusic, onCheckedChange = { addMusic = it }, enabled = !busy)
-                    }
-                    if (addMusic) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val artwork = track?.albumArtUrl ?: rankedTrack?.art
-                            if (!artwork.isNullOrBlank()) {
-                                AsyncImage(artwork, contentDescription = null, modifier = Modifier.size(56.dp))
-                            }
-                            Column {
-                                Text(track?.name ?: trackName.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                                track?.artistName?.let { Text(it) }
-                            }
-                        }
-                        val selectedAudio = audio
-                        when {
-                            trackId.isBlank() -> Text("Play some songs to select a Replay soundtrack.")
-                            audioProblem != null -> {
-                                Text(audioProblem.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                TextButton(enabled = !busy, onClick = { audioAttempt++ }) { Text("Retry audio") }
-                                TextButton(enabled = !busy, onClick = { addMusic = false; error = null }) { Text("Continue without music") }
-                            }
-                            selectedAudio == null || audioDuration < REPLAY_CLIP_MS -> Text("Preparing audio…")
-                            else -> {
-                                Text("Clip: ${clipStart / 1000.0}s–${(clipStart + REPLAY_CLIP_MS) / 1000.0}s")
-                                waveform?.let { peaks ->
-                                    ReplayWaveform(peaks, clipStart, audioDuration)
-                                }
-                                if (audioDuration > REPLAY_CLIP_MS) {
-                                    Slider(value = clipStart.toFloat(), onValueChange = { clipStart = it.toLong() },
-                                        valueRange = 0f..(audioDuration - REPLAY_CLIP_MS).toFloat(), enabled = !busy)
-                                }
-                                ReplayAudioPreview(selectedAudio, clipStart, enabled = !busy)
-                            }
-                        }
-                    }
-                    Button(enabled = !busy && preview != null &&
-                        (!addMusic || (audio != null && audioDuration >= REPLAY_CLIP_MS)), onClick = {
-                        val bitmap = preview ?: return@Button
-                        exportVideo(bitmap, if (addMusic) audio ?: return@Button else null, clipStart)
-                    }) { Text(if (addMusic) "Export Video" else "Export Video Without Music") }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (videoJob != null) {
-                        LinearProgressIndicator(progress = { videoProgress / 100f }, modifier = Modifier.fillMaxWidth())
-                        Text(if (savingVideo) "Saving video…" else "Rendering video… $videoProgress%")
-                        TextButton(onClick = { videoJob?.cancel() }) { Text("Cancel export") }
-                    }
-                    savedVideo?.let { uri ->
-                        Text("Export completed")
-                        Row {
-                            TextButton(onClick = {
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    this.type = "video/mp4"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    clipData = ClipData.newUri(context.contentResolver, "AzMusic Replay", uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share AzMusic Replay"))
-                            }) { Text("Share video") }
-                            TextButton(onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                try {
-                                    context.startActivity(intent)
-                                } catch (_: android.content.ActivityNotFoundException) {
-                                    Toast.makeText(context, "No video player is available.", Toast.LENGTH_SHORT).show()
-                                }
-                            }) { Text("Open video") }
-                        }
-                    }
-                }
                 Spacer(Modifier.height(16.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun ReplayWaveform(peaks: List<Float>, start: Long, duration: Long) {
-    val selected = MaterialTheme.colorScheme.primary
-    val other = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(Modifier.fillMaxWidth().height(44.dp)) {
-        val step = size.width / peaks.size
-        peaks.forEachIndexed { index, peak ->
-            val position = (index + 0.5f) * duration / peaks.size
-            val color = if (position >= start && position < start + REPLAY_CLIP_MS) selected else other
-            val x = (index + 0.5f) * step
-            val halfHeight = size.height * peak.coerceIn(0.04f, 1f) / 2f
-            drawLine(color, Offset(x, center.y - halfHeight), Offset(x, center.y + halfHeight), step * 0.65f)
         }
     }
 }
