@@ -127,10 +127,11 @@ internal fun RadioScreen(
     val refreshState = rememberPullToRefreshState()
     val refreshScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var country by rememberSaveable { mutableStateOf("All") }
     val search = query.trim()
-    val matching = remember(search) {
+    val matching = remember(search, country) {
         stations.filter { station ->
-            station.name.contains(search, ignoreCase = true) || station.details.contains(search, ignoreCase = true)
+            (country == "All" || station.country == country) && (station.name.contains(search, ignoreCase = true) || station.details.contains(search, ignoreCase = true))
         }
     }
 
@@ -258,6 +259,11 @@ internal fun RadioScreen(
                 label = { Text("Search stations") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
             )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("All", "Sri Lanka", "India", "International").forEach { option ->
+                    androidx.compose.material3.FilterChip(selected = country == option, onClick = { country = option }, label = { Text(option, maxLines = 1) }, modifier = Modifier.weight(1f))
+                }
+            }
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 state = refreshState,
@@ -285,9 +291,9 @@ internal fun RadioScreen(
             ) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (search.isEmpty()) {
-                    stationSection("Favorites", stations.filter { it.id in favorites }, favorites, onFavorite, onListen,
+                    stationSection("Favorites", matching.filter { it.id in favorites }, favorites, onFavorite, onListen,
                         emptyMessage = "Tap the heart to save a station.")
-                    stationSection("Recents", recents.mapNotNull { id -> stations.firstOrNull { it.id == id } },
+                    stationSection("Recents", recents.mapNotNull { id -> matching.firstOrNull { it.id == id } },
                         favorites, onFavorite, onListen, emptyMessage = "Stations you open will appear here.")
                 }
                 stationSection(if (search.isEmpty()) "All stations" else "Search results",
