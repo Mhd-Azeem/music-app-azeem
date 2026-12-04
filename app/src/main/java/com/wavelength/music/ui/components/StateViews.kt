@@ -1,5 +1,8 @@
 package com.wavelength.music.ui.components
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,24 +31,23 @@ import com.wavelength.music.R
 
 @Composable
 fun LoadingView(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("Loading music…", style = MaterialTheme.typography.bodyMedium)
-        repeat(4) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                androidx.compose.foundation.layout.Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(0.8f).height(12.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)))
-                    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(0.5f).height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)))
-                }
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "loading")
+    val phase = transition.animateFloat(0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "bounce").value
+    val color = MaterialTheme.colorScheme.primary
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(76.dp, 44.dp).semantics {
+            progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate
+        }) {
+            repeat(3) { index ->
+                val lift = glowBounceHeight(phase, index)
+                val center = androidx.compose.ui.geometry.Offset(size.width / 2 + (index - 1) * 17.dp.toPx(), size.height * 0.65f - lift * 14.dp.toPx())
+                val radius = 4.dp.toPx()
+                val glow = radius * (2.1f + lift * 0.7f)
+                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(color.copy(alpha = 0.3f + lift * 0.35f), color.copy(alpha = 0f)), center, glow), glow, center)
+                drawCircle(color, radius, center)
             }
         }
-        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
     }
 }
 
