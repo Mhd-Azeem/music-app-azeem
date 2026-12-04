@@ -40,4 +40,14 @@ class ReplayTest {
         assertEquals(1,day(ReplayRange.YEAR).get(Calendar.DAY_OF_YEAR))
         assertEquals(0L,ReplayRange.ALL.since(now))
     }
+    @org.junit.Test fun verifiedEmptyCreditsDoNotCountLyricists() {
+        val result = aggregateReplay(listOf(ReplayCount("track", "Song", "Vivek", "", 10, 1L, replayCredits = "v2\n")))
+        org.junit.Assert.assertTrue(result.artists.isEmpty())
+        org.junit.Assert.assertEquals(10, result.plays)
+    }
+
+    @org.junit.Test fun verifiedCreditsExcludeUnlistedContributors() {
+        val result = aggregateReplay(listOf(ReplayCount("track", "Radhimaa", "Sai Abhyankkar, Vivek", "", 10, 1L, replayCredits = "v2\n123\tSai Abhyankkar")))
+        org.junit.Assert.assertEquals(listOf("Sai Abhyankkar"), result.artists.map { it.name })
+    }
 }
