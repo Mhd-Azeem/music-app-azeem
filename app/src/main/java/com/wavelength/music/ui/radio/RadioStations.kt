@@ -8,7 +8,8 @@ internal data class Station(
     val details: String,
     val livePage: String,
     val stream: String,
-    val cover: Int
+    val cover: Int,
+    val country: String = "Sri Lanka"
 )
 
 internal val stations = listOf(
