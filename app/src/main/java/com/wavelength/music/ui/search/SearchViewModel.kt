@@ -91,6 +91,19 @@ class SearchViewModel @Inject constructor(
     }
 
     private suspend fun runSearch(q: String) {
+        try {
+            kotlinx.coroutines.withTimeout(20_000L) { performSearch(q) }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            coroutineContext.ensureActive()
+            if (_results.value is ScreenState.Loading) _results.value = ScreenState.Error("Search timed out. Please retry.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (_results.value is ScreenState.Loading) _results.value = ScreenState.Error(e.message ?: "Search failed. Please retry.")
+        }
+    }
+
+    private suspend fun performSearch(q: String) {
         val selected = _selectedLanguage.value
         val effectiveQuery = if (selected == "All") q else "$q $selected"
         pagedQuery = effectiveQuery
