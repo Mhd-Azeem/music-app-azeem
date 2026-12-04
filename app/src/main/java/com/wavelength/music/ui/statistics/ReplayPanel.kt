@@ -207,8 +207,14 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                 throw cancel
             } catch (failure: ReplayAudioUnavailable) {
                 error = failure.message
-            } catch (_: Exception) {
-                error = "Could not export the video. Check available storage and try again."
+            } catch (failure: Exception) {
+                android.util.Log.e("ReplayExport", "Video export failed", failure)
+                error = when (failure) {
+                    is androidx.media3.transformer.ExportException -> "Video encoder failed (${failure.errorCode}): ${failure.cause?.javaClass?.simpleName ?: "media processing error"}."
+                    is java.io.IOException -> "Video file could not be read or written. Check storage and retry."
+                    is IllegalStateException -> failure.message?.takeIf { it.startsWith("Encoder returned") || it.startsWith("Unexpected encoded") || it.startsWith("MediaStore") || it.startsWith("Could not encode") || it.startsWith("Unable to") } ?: "Video processing failed (invalid encoder state)."
+                    else -> "Video export failed (${failure.javaClass.simpleName}). Retry export."
+                }
             } finally {
                 videoJob = null
                 busy = false
@@ -303,6 +309,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
                             audioProblem != null -> {
                                 Text(audioProblem.orEmpty(), color = MaterialTheme.colorScheme.error)
                                 TextButton(enabled = !busy, onClick = { audioAttempt++ }) { Text("Retry audio") }
+                                TextButton(enabled = !busy, onClick = { addMusic = false; error = null }) { Text("Continue without music") }
                             }
                             selectedAudio == null || audioDuration < REPLAY_CLIP_MS -> Text("Preparing audio…")
                             else -> {
