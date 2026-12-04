@@ -43,6 +43,7 @@ private data class PosterInput(val data: ReplayData, val type: ReplayType, val r
 private data class PosterPictures(val data: ReplayData, val type: ReplayType, val songs: List<PosterCard>, val artists: List<PosterCard>)
 internal data class PosterCard(val card: ReplayCard, val bitmap: Bitmap?)
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
     val context = LocalContext.current
