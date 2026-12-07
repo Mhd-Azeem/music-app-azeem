@@ -81,6 +81,12 @@ jobs:
           version_code() {
             "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"
           }
+          package_name() {
+            "$tools/aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"
+          }
+          version_name() {
+            "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p"
+          }
           previous="$RUNNER_TEMP/AzMusic.apk"
           candidate="release-apks/AzMusic.apk"
           previous_cert="$(certificate "$previous")"
@@ -89,7 +95,42 @@ jobs:
           candidate_code="$(version_code "$candidate")"
           test -n "$previous_cert" && test "$previous_cert" = "$candidate_cert"
           test -n "$previous_code" && test -n "$candidate_code" && test "$candidate_code" -gt "$previous_code"
+          test "$(package_name "$previous")" = "com.wavelength.music"
+          test "$(package_name "$candidate")" = "com.wavelength.music"
+          candidate_version="$(version_name "$candidate")"
+          test -n "$candidate_version"
           echo "version_code=$candidate_code" >> "$GITHUB_OUTPUT"
+          echo "version_name=$candidate_version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$candidate" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test signed upgrade on Android 34
+        run: |
+          set -euo pipefail
+          sudo chown "$USER" /dev/kvm
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;default;x86_64"
+          echo no | avdmanager create avd --name azmusic-upgrade --package "system-images;android-34;default;x86_64" --force
+          emulator -avd azmusic-upgrade -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/azmusic-upgrade.log" 2>&1 &
+          export ANDROID_SERIAL=emulator-5554
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install "$RUNNER_TEMP/AzMusic.apk"
+          adb shell am start -W -n com.wavelength.music/.MainActivity
+          adb shell pidof com.wavelength.music
+          adb install -r release-apks/AzMusic.apk
+          adb shell am start -W -n com.wavelength.music/.MainActivity
+          sleep 3
+          adb shell pidof com.wavelength.music
+      - name: Prepare release notes
+        env:
+          AZMUSIC_VERSION_CODE: ${{ steps.apk.outputs.version_code }}
+          AZMUSIC_VERSION_NAME: ${{ steps.apk.outputs.version_name }}
+          AZMUSIC_APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          {
+            printf 'Build number: %s\nVersion: %s\nSource commit: %s\n\n' "$AZMUSIC_VERSION_CODE" "$AZMUSIC_VERSION_NAME" "$GITHUB_SHA"
+            awk '/^## / { if (section++) exit } section' CHANGELOG.md
+            printf '\nAPK SHA-256: `%s`\n' "$AZMUSIC_APK_SHA256"
+          } > release-apks/release-notes.md
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
@@ -102,11 +143,7 @@ jobs:
         with:
           tag_name: latest
           name: AzMusic Latest
-          body: |
-            Build number: ${{ steps.apk.outputs.version_code }}
-            Automatically rebuilt from commit ${{ github.sha }}.
-
-            `AzMusic.apk` is the production Android app.
+          body_path: release-apks/release-notes.md
           prerelease: false
           make_latest: true
           files: release-apks/AzMusic.apk
