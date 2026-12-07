@@ -74,34 +74,43 @@ jobs:
         run: |
           set -euo pipefail
           gh release download latest --pattern AzMusic.apk --dir "$RUNNER_TEMP"
-          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -1)"
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [ ! -x "$tools/apksigner" ] || [ ! -x "$tools/aapt2" ]; then
+            tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -1)"
+          fi
           certificate() {
             "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
           }
-          version_code() {
-            "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"
-          }
-          package_name() {
-            "$tools/aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"
-          }
-          version_name() {
-            "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p"
+          apk_metadata() {
+            "$tools/aapt2" dump badging "$1" | sed -n '/^package: /p'
           }
           previous="$RUNNER_TEMP/AzMusic.apk"
           candidate="release-apks/AzMusic.apk"
           previous_cert="$(certificate "$previous")"
           candidate_cert="$(certificate "$candidate")"
-          previous_code="$(version_code "$previous")"
-          candidate_code="$(version_code "$candidate")"
-          test -n "$previous_cert"
-          test "$previous_cert" = "$candidate_cert"
-          test -n "$previous_code"
-          test -n "$candidate_code"
-          test "$candidate_code" -gt "$previous_code"
-          test "$(package_name "$previous")" = "com.wavelength.music"
-          test "$(package_name "$candidate")" = "com.wavelength.music"
-          candidate_version="$(version_name "$candidate")"
-          test -n "$candidate_version"
+          previous_metadata="$(apk_metadata "$previous")"
+          candidate_metadata="$(apk_metadata "$candidate")"
+          printf 'Published APK %s\nCandidate APK %s\nPublished signer %s\nCandidate signer %s\n' \
+            "$previous_metadata" "$candidate_metadata" "$previous_cert" "$candidate_cert"
+          if [ -z "$previous_cert" ] || [ "$previous_cert" != "$candidate_cert" ]; then
+            echo "::error::The candidate does not match the published APK signing certificate."
+            exit 1
+          fi
+          previous_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_metadata")"
+          candidate_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$candidate_metadata")"
+          if [[ ! "$previous_code" =~ ^[0-9]+$ || ! "$candidate_code" =~ ^[0-9]+$ ]] || [ "$candidate_code" -le "$previous_code" ]; then
+            echo "::error::The candidate APK must have a strictly newer versionCode."
+            exit 1
+          fi
+          if [[ "$previous_metadata" != "package: name='com.wavelength.music' "* || "$candidate_metadata" != "package: name='com.wavelength.music' "* ]]; then
+            echo "::error::The published and candidate APKs must use the official package ID."
+            exit 1
+          fi
+          candidate_version="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<< "$candidate_metadata")"
+          if [ -z "$candidate_version" ]; then
+            echo "::error::The candidate APK has no readable versionName."
+            exit 1
+          fi
           echo "version_code=$candidate_code" >> "$GITHUB_OUTPUT"
           echo "version_name=$candidate_version" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$candidate" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
