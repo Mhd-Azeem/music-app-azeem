@@ -400,7 +400,8 @@ composable(
                     StatisticsScreen(
                         minimal = minimal,
                         onBack = { navController.popBackStack() },
-                        onOpenAdmin = { navController.navigate(Screen.AdminActivation.route) }
+                        onOpenAdmin = { navController.navigate(Screen.AdminActivation.route) },
+                        onOpenPlaylist = { navController.navigate(Screen.PlaylistDetail.createRoute(it)) }
                     )
                 }
                 composable(

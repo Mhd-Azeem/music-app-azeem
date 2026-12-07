@@ -9,6 +9,23 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PlaylistDao {
 
+    @Query("SELECT playlists.id FROM replay_playlist_links JOIN playlists ON playlists.id = replay_playlist_links.playlistId WHERE periodKey = :key")
+    suspend fun replayPlaylistId(key: String): Long?
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun linkReplayPlaylist(link: ReplayPlaylistLink)
+
+    @Transaction
+    suspend fun createReplayPlaylist(key: String, name: String, tracks: List<PlaylistTrackEntity>): Long {
+        replayPlaylistId(key)?.let { return it }
+        val id = insertPlaylist(PlaylistEntity(name = name))
+        tracks.distinctBy { it.trackId }.forEachIndexed { index, track ->
+            addTrack(track.copy(playlistId = id, position = index))
+        }
+        linkReplayPlaylist(ReplayPlaylistLink(key, id))
+        return id
+    }
+
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 

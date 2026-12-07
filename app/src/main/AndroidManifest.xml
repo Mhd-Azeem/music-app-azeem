@@ -22,6 +22,8 @@
     <application
         android:name=".WavelengthApp"
         android:allowBackup="true"
+        android:fullBackupContent="@xml/replay_full_backup"
+        android:dataExtractionRules="@xml/replay_data_extraction"
         android:icon="@drawable/ic_launcher_classic"
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher_classic"

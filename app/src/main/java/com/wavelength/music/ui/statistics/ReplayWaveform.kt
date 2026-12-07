@@ -12,7 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val WAVEFORM_BINS = 96
+internal const val REPLAY_ONSET_BUCKET_MS = 40L
 
 internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Float>? =
     withTimeoutOrNull(12_000) {
@@ -32,11 +32,12 @@ internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Floa
                 decoder = codec
                 codec.configure(format, null, null, 0)
                 codec.start()
-                val peaks = FloatArray(WAVEFORM_BINS)
+                val peaks = FloatArray(((durationMs + REPLAY_ONSET_BUCKET_MS - 1) / REPLAY_ONSET_BUCKET_MS).toInt())
                 val info = MediaCodec.BufferInfo()
                 var inputEnded = false
                 var encoding = AudioFormat.ENCODING_PCM_16BIT
-                val durationUs = durationMs * 1000
+                var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 while (true) {
                     coroutineContext.ensureActive()
                     if (!inputEnded) {
@@ -57,6 +58,8 @@ internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Floa
                     val output = codec.dequeueOutputBuffer(info, 5_000)
                     if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val pcm = codec.outputFormat
+                        sampleRate = pcm.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        channels = pcm.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         if (pcm.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                             encoding = pcm.getInteger(MediaFormat.KEY_PCM_ENCODING)
                         }
@@ -66,10 +69,17 @@ internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Floa
                         val audio = codec.getOutputBuffer(output)
                         if (audio != null && info.size > 0 && encoding == AudioFormat.ENCODING_PCM_16BIT) {
                             audio.order(ByteOrder.nativeOrder())
-                            val bin = (info.presentationTimeUs * WAVEFORM_BINS / durationUs)
-                                .coerceIn(0, (WAVEFORM_BINS - 1).toLong()).toInt()
-                            for (offset in info.offset until info.offset + info.size - 1 step 16) {
-                                peaks[bin] = maxOf(peaks[bin], abs(audio.getShort(offset).toInt()) / 32768f)
+                            if (sampleRate > 0 && channels > 0) {
+                                val frameSize = channels * Short.SIZE_BYTES
+                                for (offset in info.offset until info.offset + info.size - frameSize + 1 step frameSize * 4) {
+                                    val micros = info.presentationTimeUs + (offset - info.offset) / frameSize * 1_000_000L / sampleRate
+                                    val bin = (micros / (REPLAY_ONSET_BUCKET_MS * 1000)).toInt()
+                                    if (bin !in peaks.indices) continue
+                                    for (channel in 0 until channels) {
+                                        val level = abs(audio.getShort(offset + channel * Short.SIZE_BYTES).toInt()) / 32768f
+                                        peaks[bin] = maxOf(peaks[bin], level)
+                                    }
+                                }
                             }
                         }
                     } finally {
@@ -77,7 +87,10 @@ internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Floa
                     }
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
-                peaks.toList().takeIf { values -> values.any { it > 0f } }
+                peaks.mapIndexed { index, peak ->
+                    val preceding = peaks.getOrElse(index - 1) { 0f }
+                    ((peak - preceding - 0.06f) * 2.5f).coerceIn(0f, 1f)
+                }.takeIf { values -> values.any { it > 0f } }
             } finally {
                 try {
                     decoder?.release()
@@ -87,3 +100,8 @@ internal suspend fun readReplayWaveform(file: File, durationMs: Long): List<Floa
             }
         }
     }
+
+internal fun replayOnsetAt(onsets: List<Float>?, positionMs: Long): Float {
+    val index = (positionMs / REPLAY_ONSET_BUCKET_MS).toInt()
+    return maxOf(onsets?.getOrNull(index) ?: 0f, (onsets?.getOrNull(index - 1) ?: 0f) * 0.65f)
+}

@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,7 +53,7 @@ import kotlinx.coroutines.withTimeout
 
 internal const val REPLAY_CLIP_MS = 15_000L
 
-internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
+internal suspend fun replayAudioDuration(context: Context, uri: Uri, minimumMs: Long = REPLAY_CLIP_MS): Long =
     withContext(Dispatchers.IO) {
         require(uri.scheme == "file" || uri.scheme == "content")
         val extractor = MediaExtractor()
@@ -81,7 +82,7 @@ internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
                 throw ReplayAudioUnavailable("The approved source must be an audio-only file.")
             }
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                ?.takeIf { it >= REPLAY_CLIP_MS } ?: throw ReplayAudioUnavailable("The approved audio is shorter than 15 seconds or has no readable duration.")
+                ?.takeIf { it >= minimumMs } ?: throw ReplayAudioUnavailable("The approved audio is too short or has no readable duration.")
         } finally {
             retriever.release()
         }
@@ -89,28 +90,48 @@ internal suspend fun replayAudioDuration(context: Context, uri: Uri): Long =
 
 @OptIn(UnstableApi::class)
 internal suspend fun saveReplayVideo(
-    context: Context, poster: Bitmap, audio: Uri?, startMs: Long,
-    onProgress: (Int) -> Unit, onSaving: () -> Unit
+    context: Context, stories: List<ReplayStory>, period: String, durationMs: Long,
+    audio: Uri?, startMs: Long, reducedMotion: Boolean,
+    onProgress: (Int) -> Unit, onSaving: () -> Unit, onsets: List<Float>? = null
 ): Uri =
     withContext(Dispatchers.IO) {
-        check(Build.VERSION.SDK_INT >= 29) { "Video saving requires Android 10 or newer" }
-        if (audio != null) require(startMs in 0..(replayAudioDuration(context, audio) - REPLAY_CLIP_MS))
-        val work = File.createTempFile("replay-", ".png", context.cacheDir)
-        val output = File(context.cacheDir, work.nameWithoutExtension + ".mp4")
+        require(durationMs == 15_000L || durationMs == 30_000L)
+        require(stories.isNotEmpty())
+        if (audio != null) require(startMs in 0..(replayAudioDuration(context, audio, durationMs) - durationMs))
+        val work = File(context.cacheDir, "replay-montage-${java.util.UUID.randomUUID()}").apply { check(mkdir()) }
+        val output = File(work, "montage.mp4")
         try {
-            work.outputStream().use { check(poster.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not encode Replay poster" } }
-            val motion = MatrixTransformation { timeUs ->
-                val phase = (timeUs / 15_000_000.0).coerceIn(0.0, 1.0)
-                val scale = (0.989 + 0.011 * kotlin.math.sin(Math.PI * phase)).toFloat()
-                Matrix().apply { setScale(scale, scale) }
+            val frameCount = durationMs * 30 / 1000
+            val image = stories.mapIndexed { index, story ->
+                coroutineContext.ensureActive()
+                val firstFrame = frameCount * index / stories.size
+                val lastFrame = frameCount * (index + 1) / stories.size
+                val length = ((lastFrame - firstFrame) * 1_000 + 15) / 30
+                val page = File(work, "story-$index.png")
+                val poster = renderStoryPoster(context, story, period)
+                try {
+                    page.outputStream().use {
+                        check(poster.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not encode Replay story" }
+                    }
+                } finally {
+                    poster.recycle()
+                }
+                val motion = MatrixTransformation { timeUs ->
+                    val phase = (timeUs / (length * 1000.0)).coerceIn(0.0, 1.0)
+                    val pulse = if (onsets == null) 0.0 else 0.015 *
+                        replayOnsetAt(onsets, startMs + firstFrame * 1000 / 30 + timeUs / 1000)
+                    val scale = (0.955 + 0.03 * kotlin.math.sin(Math.PI * phase) + pulse).toFloat()
+                    Matrix().apply { setScale(scale, scale) }
+                }
+                EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(page)).setImageDurationMs(length).build())
+                    .setFrameRate(30)
+                    .setEffects(Effects(emptyList(), if (reducedMotion) emptyList() else listOf(motion)))
+                    .build()
             }
-            val image = EditedMediaItem.Builder(MediaItem.Builder()
-                .setUri(Uri.fromFile(work)).setImageDurationMs(REPLAY_CLIP_MS).build())
-                .setFrameRate(30).setEffects(Effects(emptyList(), listOf(motion))).build()
-            val pictureSequence = EditedMediaItemSequence(listOf(image))
+            val pictureSequence = EditedMediaItemSequence(image)
             val sequences = if (audio == null) listOf(pictureSequence) else {
-                val music = EditedMediaItem.Builder(replayAudioClip(audio, startMs)).setRemoveVideo(true)
-                    .setEffects(Effects(listOf(ReplayAudioFade()), emptyList())).build()
+                val music = EditedMediaItem.Builder(replayAudioClip(audio, startMs, durationMs)).setRemoveVideo(true)
+                    .setEffects(Effects(listOf(ReplayAudioFade(durationMs)), emptyList())).build()
                 listOf(pictureSequence, EditedMediaItemSequence(listOf(music)))
             }
             val composition = Composition.Builder(sequences).build()
@@ -151,10 +172,23 @@ internal suspend fun saveReplayVideo(
                     }
                 }
             }
-            check(result.videoFrameCount > 0 && result.width > 0 && result.height > 0 && kotlin.math.abs(result.width.toDouble() / result.height - 9.0 / 16.0) < 0.02) { "Encoder returned invalid portrait video: ${result.width}x${result.height}, ${result.videoFrameCount} frames" }
-            check(result.durationMs in 14_950L..15_050L && (audio == null || result.audioMimeType == MimeTypes.AUDIO_AAC) &&
+            check(result.videoFrameCount >= frameCount - stories.size && result.width == 1080 && result.height == 1920) { "Encoder returned invalid portrait video: ${result.width}x${result.height}, ${result.videoFrameCount} frames" }
+            check(result.durationMs in (durationMs - 100)..(durationMs + 100) &&
+                result.audioMimeType == (if (audio == null) null else MimeTypes.AUDIO_AAC) &&
                 result.videoMimeType == MimeTypes.VIDEO_H264) { "Unexpected encoded duration or format: ${result.durationMs} ms, ${result.videoMimeType}, ${result.audioMimeType}" }
             withContext(Dispatchers.Main.immediate) { onSaving() }
+            if (Build.VERSION.SDK_INT < 29) {
+                val directory = replayShareDirectory(context)
+                val target = File(directory, "AzMusic-Replay-${java.util.UUID.randomUUID()}.mp4")
+                try {
+                    output.copyTo(target)
+                    coroutineContext.ensureActive()
+                    return@withContext FileProvider.getUriForFile(context, context.packageName + ".replayfiles", target)
+                } catch (failure: Exception) {
+                    target.delete()
+                    throw failure
+                }
+            }
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, "AzMusic-Replay-${System.currentTimeMillis()}.mp4")
@@ -177,27 +211,39 @@ internal suspend fun saveReplayVideo(
                 throw error
             }
         } finally {
-            work.delete()
-            output.delete()
+            work.deleteRecursively()
         }
     }
 
 
-private fun replayAudioClip(audio: Uri, startMs: Long): MediaItem =
+private fun replayAudioClip(audio: Uri, startMs: Long, durationMs: Long = REPLAY_CLIP_MS): MediaItem =
     MediaItem.Builder().setUri(audio).setClippingConfiguration(
         MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs)
-            .setEndPositionMs(startMs + REPLAY_CLIP_MS).build()
+            .setEndPositionMs(startMs + durationMs).build()
     ).build()
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun ReplayAudioPreview(audio: Uri, startMs: Long, enabled: Boolean) {
+internal fun ReplayAudioPreview(
+    audio: Uri, startMs: Long, enabled: Boolean, wave: List<Float>?,
+    autoplay: Boolean = false, control: Boolean = true, pausePlayback: Boolean = false, onPulse: (Float) -> Unit
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var playing by remember(audio, startMs, enabled) { mutableStateOf(false) }
-    if (playing) {
-        DisposableEffect(audio, startMs, lifecycle) {
-            val player = ExoPlayer.Builder(context).build()
+    var playing by remember(audio, startMs, enabled, autoplay) { mutableStateOf(autoplay) }
+    if (playing && enabled) {
+        val player = remember(audio, startMs) { ExoPlayer.Builder(context).build() }
+        val pulse by androidx.compose.runtime.rememberUpdatedState(onPulse)
+        androidx.compose.runtime.LaunchedEffect(player, wave) {
+            while (isActive) {
+                pulse(if (player.isPlaying) replayOnsetAt(wave, player.currentPosition + startMs) else 0f)
+                delay(REPLAY_ONSET_BUCKET_MS)
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(player, pausePlayback) {
+            player.playWhenReady = !pausePlayback
+        }
+        DisposableEffect(player, lifecycle) {
             player.setAudioAttributes(AudioAttributes.DEFAULT, true)
             player.setHandleAudioBecomingNoisy(true)
             player.addListener(object : Player.Listener {
@@ -210,8 +256,8 @@ internal fun ReplayAudioPreview(audio: Uri, startMs: Long, enabled: Boolean) {
                 }
             })
             player.setMediaItem(replayAudioClip(audio, startMs))
+            player.volume = if (autoplay) 0.55f else 1f
             player.prepare()
-            player.play()
             val stopOnBackground = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) playing = false
             }
@@ -219,10 +265,11 @@ internal fun ReplayAudioPreview(audio: Uri, startMs: Long, enabled: Boolean) {
             onDispose {
                 lifecycle.removeObserver(stopOnBackground)
                 player.release()
+                pulse(0f)
             }
         }
     }
-    OutlinedButton(onClick = { playing = !playing }, enabled = enabled) {
+    if (control) OutlinedButton(onClick = { playing = !playing }, enabled = enabled) {
         Text(if (playing) "Stop preview" else "Preview clip")
     }
 }

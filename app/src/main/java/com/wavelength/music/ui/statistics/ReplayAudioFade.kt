@@ -8,7 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 
 @OptIn(UnstableApi::class)
-internal class ReplayAudioFade : BaseAudioProcessor() {
+internal class ReplayAudioFade(private val durationMs: Long) : BaseAudioProcessor() {
     private var frame = 0L
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
@@ -22,7 +22,7 @@ internal class ReplayAudioFade : BaseAudioProcessor() {
         val channels = inputAudioFormat.channelCount
         val sampleRate = inputAudioFormat.sampleRate
         val fadeFrames = sampleRate / 5.0
-        val totalFrames = sampleRate * REPLAY_CLIP_MS / 1000
+        val totalFrames = sampleRate * durationMs / 1000
         val output = replaceOutputBuffer(inputBuffer.remaining())
         while (inputBuffer.remaining() >= channels * Short.SIZE_BYTES) {
             val gain = (minOf(frame, totalFrames - frame - 1) / fadeFrames).coerceIn(0.0, 1.0)

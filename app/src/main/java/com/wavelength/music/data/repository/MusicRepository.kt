@@ -216,7 +216,8 @@ class MusicRepository @Inject constructor(
                 audioUrl = track.audioUrl,
                 source = track.source.name,
                 albumName = track.albumName,
-                replayCredits = track.replayCredits
+                replayCredits = track.replayCredits,
+                language = track.language
             )
         )
     }
@@ -230,6 +231,21 @@ class MusicRepository @Inject constructor(
     ) { total, tracks, artists -> ListeningStats(total, tracks, artists) }
 
     fun observeReplayCounts(since: Long) = playEventDao.observeReplayCounts(since)
+
+    suspend fun findReplayPlaylist(key: String) = playlistDao.replayPlaylistId(key)
+
+    suspend fun saveReplayPlaylist(key: String, label: String, tracks: List<Track>) =
+        playlistDao.createReplayPlaylist(key, "AzMusic Replay · $label", tracks.map { track ->
+            PlaylistTrackEntity(
+                playlistId = 0,
+                trackId = track.id,
+                name = track.name,
+                artist = track.artistName,
+                albumArtUrl = track.albumArtUrl,
+                audioUrl = track.audioUrl,
+                source = track.source.name
+            )
+        })
 
     suspend fun replayTrackMetadata(id: String): Track? =
         if (id.startsWith("jiosaavn_")) jioSaavnRepository.getSong(id.removePrefix("jiosaavn_")).getOrNull() else null
