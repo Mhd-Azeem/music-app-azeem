@@ -20,6 +20,13 @@ class ReplayStoriesTest {
         assertEquals("Your Replay Playlist", stories[10].title)
     }
 
+    @Test fun portraitValidationUsesDisplayOrientation() {
+        assertTrue(isReplayPortraitFullHd(1080, 1920, 0))
+        assertTrue(isReplayPortraitFullHd(1920, 1080, 90))
+        assertFalse(isReplayPortraitFullHd(1920, 1080, 0))
+        assertFalse(isReplayPortraitFullHd(1280, 720, 90))
+    }
+
     @Test fun radioMetricsUseStationDurationAndLocalHour() {
         val first = Instant.parse("2026-09-01T00:00:00Z").toEpochMilli() / 60_000
         val stories = radioStories(period, listOf(

@@ -109,8 +109,11 @@ class ReplayDeviceTest {
             val decoder = MediaMetadataRetriever()
             try {
                 decoder.setDataSource(context, uri)
-                assertEquals("1080", decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))
-                assertEquals("1920", decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
+                val width = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toInt()
+                val height = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt()
+                val rotation = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0
+                assertTrue("Expected a 1080×1920 portrait display, got ${width}x$height at $rotation°",
+                    isReplayPortraitFullHd(width, height, rotation))
                 val actual = decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
                 assertTrue(actual in (duration - 100)..(duration + 100))
                 assertNotEquals("yes", decoder.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))

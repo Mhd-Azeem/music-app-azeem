@@ -101,7 +101,13 @@ internal fun CinematicReplayScreen(viewModel: StatisticsViewModel, openPlaylist:
     var reduced by rememberSaveable { mutableStateOf(prefs.getBoolean("reduced", false)) }
     var sound by rememberSaveable { mutableStateOf(prefs.getBoolean("sound", false)) }
     var enrich by rememberSaveable { mutableStateOf(prefs.getBoolean("enrich", false)) }
-    val reducedMotion = reduced || (Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled())
+    val systemAnimationsEnabled = if (Build.VERSION.SDK_INT >= 26) {
+        android.animation.ValueAnimator.areAnimatorsEnabled()
+    } else {
+        android.provider.Settings.Global.getFloat(context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
+    val reducedMotion = reduced || !systemAnimationsEnabled
     val selected = remember(selection) { YearMonth.parse(selection) }
     val period = remember(mode, selected, today, zone, birthday) {
         when (mode) {

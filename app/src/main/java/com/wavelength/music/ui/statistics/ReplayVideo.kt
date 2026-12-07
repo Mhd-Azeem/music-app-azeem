@@ -88,6 +88,23 @@ internal suspend fun replayAudioDuration(context: Context, uri: Uri, minimumMs: 
         }
     }
 
+internal fun isReplayPortraitFullHd(width: Int, height: Int, rotation: Int): Boolean =
+    when (rotation) {
+        0, 180 -> width == 1080 && height == 1920
+        90, 270 -> width == 1920 && height == 1080
+        else -> false
+    }
+
+private fun replayVideoRotation(file: File): Int {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(file.absolutePath)
+        return retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    } finally {
+        retriever.release()
+    }
+}
+
 @OptIn(UnstableApi::class)
 internal suspend fun saveReplayVideo(
     context: Context, stories: List<ReplayStory>, period: String, durationMs: Long,
@@ -173,7 +190,13 @@ internal suspend fun saveReplayVideo(
                     }
                 }
             }
-            check(result.videoFrameCount >= frameCount - stories.size && result.width == 1080 && result.height == 1920) { "Encoder returned invalid portrait video: ${result.width}x${result.height}, ${result.videoFrameCount} frames" }
+            // Media3 may encode landscape frames and signal portrait display in the MP4 track matrix.
+            val rotation = replayVideoRotation(output)
+            check(result.videoFrameCount >= frameCount - stories.size &&
+                isReplayPortraitFullHd(result.width, result.height, rotation)
+            ) {
+                "Invalid portrait video: ${result.width}x${result.height}, rotation $rotation, ${result.videoFrameCount} frames"
+            }
             check(result.durationMs in (durationMs - 100)..(durationMs + 100) &&
                 result.audioMimeType == (if (audio == null) null else MimeTypes.AUDIO_AAC) &&
                 result.videoMimeType == MimeTypes.VIDEO_H264) { "Unexpected encoded duration or format: ${result.durationMs} ms, ${result.videoMimeType}, ${result.audioMimeType}" }
