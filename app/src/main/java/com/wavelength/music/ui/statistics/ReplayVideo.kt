@@ -106,7 +106,7 @@ internal suspend fun saveReplayVideo(
                 coroutineContext.ensureActive()
                 val firstFrame = frameCount * index / stories.size
                 val lastFrame = frameCount * (index + 1) / stories.size
-                val length = ((lastFrame - firstFrame) * 1_000 + 15) / 30
+                val lengthUs = (lastFrame - firstFrame) * 1_000_000 / 30
                 val page = File(work, "story-$index.png")
                 val poster = renderStoryPoster(context, story, period)
                 try {
@@ -117,13 +117,14 @@ internal suspend fun saveReplayVideo(
                     poster.recycle()
                 }
                 val motion = MatrixTransformation { timeUs ->
-                    val phase = (timeUs / (length * 1000.0)).coerceIn(0.0, 1.0)
+                    val phase = (timeUs / lengthUs.toDouble()).coerceIn(0.0, 1.0)
                     val pulse = if (onsets == null) 0.0 else 0.015 *
                         replayOnsetAt(onsets, startMs + firstFrame * 1000 / 30 + timeUs / 1000)
                     val scale = (0.955 + 0.03 * kotlin.math.sin(Math.PI * phase) + pulse).toFloat()
                     Matrix().apply { setScale(scale, scale) }
                 }
-                EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(page)).setImageDurationMs(length).build())
+                EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(page)).setImageDurationMs((lengthUs + 500) / 1000).build())
+                    .setDurationUs(lengthUs)
                     .setFrameRate(30)
                     .setEffects(Effects(emptyList(), if (reducedMotion) emptyList() else listOf(motion)))
                     .build()

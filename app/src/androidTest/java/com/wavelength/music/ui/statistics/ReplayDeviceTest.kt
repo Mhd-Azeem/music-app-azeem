@@ -103,8 +103,9 @@ class ReplayDeviceTest {
 
     @Test fun silentMontagesEncodeAndDecodeInBothLengths() = runBlocking {
         assumeTrue(Build.VERSION.SDK_INT >= 29)
+        val montage = List(12) { index -> stories[index % stories.size].copy(title = "Story ${index + 1}") }
         for (duration in listOf(15_000L, 30_000L)) {
-            val uri = saveReplayVideo(context, stories, "Test period", duration, null, 0, false, {}, {})
+            val uri = saveReplayVideo(context, montage, "Test period", duration, null, 0, false, {}, {})
             val decoder = MediaMetadataRetriever()
             try {
                 decoder.setDataSource(context, uri)
