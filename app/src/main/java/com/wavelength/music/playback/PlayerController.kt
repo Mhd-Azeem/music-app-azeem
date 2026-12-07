@@ -330,7 +330,10 @@ class PlayerController @Inject constructor(
 
     private fun updateTicker(isPlaying: Boolean) {
         tickerJob?.cancel()
+        val now = SystemClock.elapsedRealtime()
+        if (lastListeningTickMs != 0L) listeningAccumulatorMs += (now - lastListeningTickMs).coerceIn(0L, 2000L)
         if (!isPlaying) {
+            lastListeningTickMs = 0L
             flushListeningTime()
             if (crossfadeJob?.isActive == true) {
                 crossfadeJob?.cancel()
@@ -338,7 +341,7 @@ class PlayerController @Inject constructor(
             }
             return
         }
-        lastListeningTickMs = SystemClock.elapsedRealtime()
+        lastListeningTickMs = now
         tickerJob = controllerScope.launch {
             while (isActive) {
                 val nowTick = SystemClock.elapsedRealtime()

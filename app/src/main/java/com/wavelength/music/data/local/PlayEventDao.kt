@@ -70,8 +70,24 @@ interface PlayEventDao {
     )
     fun observeTopArtists(limit: Int): Flow<List<ArtistPlayCount>>
 
-    @Query("SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount, MAX(playedAt) AS lastPlayed, albumName, replayCredits FROM play_events WHERE playedAt >= :since GROUP BY trackId, name, artist, albumArtUrl, albumName, replayCredits")
+    @Query("SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount, MAX(playedAt) AS lastPlayed, albumName, replayCredits, language FROM play_events WHERE playedAt >= :since GROUP BY trackId, name, artist, albumArtUrl, albumName, replayCredits, language")
     fun observeReplayCounts(since: Long): Flow<List<com.wavelength.music.data.model.ReplayCount>>
+
+    @Query("""SELECT trackId, name, artist, albumArtUrl, COUNT(*) AS playCount,
+        MAX(playedAt) AS lastPlayed, albumName, replayCredits, language FROM play_events
+        WHERE playedAt >= :start AND playedAt < :end
+        GROUP BY trackId, name, artist, albumArtUrl, albumName, replayCredits, language""")
+    suspend fun replayCounts(start: Long, end: Long): List<com.wavelength.music.data.model.ReplayCount>
+
+    @Query("""SELECT playedAt / 60000 AS minute, COUNT(*) AS count FROM play_events
+        WHERE playedAt >= :start AND playedAt < :end GROUP BY playedAt / 60000""")
+    suspend fun replayStarts(start: Long, end: Long): List<com.wavelength.music.data.model.ReplayStarts>
+
+    @Query("SELECT COUNT(*) FROM play_events")
+    fun observeReplayChanges(): Flow<Int>
+
+    @Query("SELECT MIN(playedAt) FROM play_events")
+    fun observeFirstPlay(): Flow<Long?>
 
     /** One-shot (not observed) counts for a specific set of tracks — used by smart shuffle to
      * weight a queue reorder by how often each track has actually been played. Tracks with no

@@ -69,6 +69,17 @@ internal val libraryMigrations: Array<Migration> = (1..6).map { oldVersion ->
         db.addColumnIfMissing("play_events", "albumName", "TEXT NOT NULL DEFAULT ''")
         db.addColumnIfMissing("play_events", "replayCredits", "TEXT NOT NULL DEFAULT ''")
     }
+} + object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.addColumnIfMissing("play_events", "language", "TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_play_events_playedAt ON play_events (playedAt)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS replay_radio (
+            stationId TEXT NOT NULL, stationName TEXT NOT NULL, minute INTEGER NOT NULL,
+            durationMs INTEGER NOT NULL, PRIMARY KEY(stationId, minute))""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_replay_radio_minute ON replay_radio (minute)")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS replay_playlist_links (
+            periodKey TEXT NOT NULL PRIMARY KEY, playlistId INTEGER NOT NULL)""")
+    }
 }
 
 private fun SupportSQLiteDatabase.addColumnIfMissing(table: String, column: String, definition: String) {

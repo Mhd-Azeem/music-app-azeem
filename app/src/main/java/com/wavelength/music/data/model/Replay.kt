@@ -23,9 +23,9 @@ enum class ReplayRange(val label: String) {
         }.timeInMillis
     }
 }
-data class ReplayCount(val trackId: String, val name: String, val artist: String, val albumArtUrl: String, val playCount: Int, val lastPlayed: Long, val albumName: String = "", val replayCredits: String = "")
+data class ReplayCount(val trackId: String, val name: String, val artist: String, val albumArtUrl: String, val playCount: Int, val lastPlayed: Long, val albumName: String = "", val replayCredits: String = "", val language: String = "")
 data class ReplayCard(val name: String, val secondary: String = "", val art: String = "", val plays: Int, val trackId: String = "", val artistId: String = "", val soundtrackName: String = "")
-data class ReplayData(val songs: List<ReplayCard> = emptyList(), val artists: List<ReplayCard> = emptyList(), val plays: Int = 0)
+data class ReplayData(val songs: List<ReplayCard> = emptyList(), val artists: List<ReplayCard> = emptyList(), val plays: Int = 0, val uniqueTracks: Int = 0)
 enum class ReplayType(val label: String) { SONGS("Songs"), ARTISTS("Artists"), BOTH("Both") }
 
 internal fun replayNameKey(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFKC)
@@ -38,7 +38,7 @@ fun aggregateReplay(rows: List<ReplayCount>): ReplayData {
         val row = group.first()
         ReplayCard(cleanReplayTitle(row.name), group.firstOrNull { it.albumName.isNotBlank() }?.albumName ?: fromPattern.find(row.name)?.groupValues?.getOrNull(1)?.trim().orEmpty(),
             group.firstOrNull { it.albumArtUrl.isNotBlank() }?.albumArtUrl.orEmpty(), group.sumOf { it.playCount }, row.trackId)
-    }.sortedWith(compareByDescending<ReplayCard> { it.plays }.thenBy { it.name })
+    }.sortedWith(compareByDescending<ReplayCard> { it.plays }.thenBy { it.name }.thenBy { it.trackId })
     val known = sorted.flatMap(::replayCredits).filter { it.id.isNotBlank() }
     val idsByName = known.groupBy { replayNameKey(it.name) }.mapValues { (_, v) -> v.map { it.id }.distinct() }
     val namesById = known.groupBy { it.id }.mapValues { (_, v) -> v.first().name }
@@ -63,14 +63,14 @@ fun aggregateReplay(rows: List<ReplayCount>): ReplayData {
     }
     val songsById = songs.associateBy { it.trackId }
     val artists = totals.entries.sortedWith(
-        compareByDescending<Map.Entry<String, ReplayCard>> { it.value.plays }.thenBy { it.value.name }
+        compareByDescending<Map.Entry<String, ReplayCard>> { it.value.plays }.thenBy { it.value.name }.thenBy { it.key }
     ).take(5).map { (key, card) ->
         val track = artistTracks.getValue(key).entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
             .first().key
         card.copy(trackId = track, soundtrackName = songsById[track]?.name.orEmpty())
     }
-    return ReplayData(songs.take(5), artists, rows.sumOf { it.playCount })
+    return ReplayData(songs.take(5), artists, rows.sumOf { it.playCount }, songs.size)
 }
 
 private data class Credit(val name: String, val id: String)

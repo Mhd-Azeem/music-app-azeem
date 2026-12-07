@@ -81,15 +81,56 @@ jobs:
           version_code() {
             "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"
           }
+          package_name() {
+            "$tools/aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)'.*/\1/p"
+          }
+          version_name() {
+            "$tools/aapt" dump badging "$1" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p"
+          }
           previous="$RUNNER_TEMP/AzMusic.apk"
           candidate="release-apks/AzMusic.apk"
           previous_cert="$(certificate "$previous")"
           candidate_cert="$(certificate "$candidate")"
           previous_code="$(version_code "$previous")"
           candidate_code="$(version_code "$candidate")"
-          test -n "$previous_cert" && test "$previous_cert" = "$candidate_cert"
-          test -n "$previous_code" && test -n "$candidate_code" && test "$candidate_code" -gt "$previous_code"
+          test -n "$previous_cert"
+          test "$previous_cert" = "$candidate_cert"
+          test -n "$previous_code"
+          test -n "$candidate_code"
+          test "$candidate_code" -gt "$previous_code"
+          test "$(package_name "$previous")" = "com.wavelength.music"
+          test "$(package_name "$candidate")" = "com.wavelength.music"
+          candidate_version="$(version_name "$candidate")"
+          test -n "$candidate_version"
           echo "version_code=$candidate_code" >> "$GITHUB_OUTPUT"
+          echo "version_name=$candidate_version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$candidate" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test signed upgrade on Android 34
+        run: |
+          set -euo pipefail
+          source .github/scripts/boot-android-ci-device.sh azmusic-upgrade "$RUNNER_TEMP/azmusic-upgrade.log"
+          launch_installed_app() {
+            launcher="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.wavelength.music | tail -1 | tr -d '\r')"
+            [[ "$launcher" == com.wavelength.music/* ]]
+            adb shell am start -W -n "$launcher"
+            sleep 3
+            adb shell pidof com.wavelength.music
+          }
+          adb install "$RUNNER_TEMP/AzMusic.apk"
+          launch_installed_app
+          adb install -r release-apks/AzMusic.apk
+          launch_installed_app
+      - name: Prepare release notes
+        env:
+          AZMUSIC_VERSION_CODE: ${{ steps.apk.outputs.version_code }}
+          AZMUSIC_VERSION_NAME: ${{ steps.apk.outputs.version_name }}
+          AZMUSIC_APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          {
+            printf 'Build number: %s\nVersion: %s\nSource commit: %s\n\n' "$AZMUSIC_VERSION_CODE" "$AZMUSIC_VERSION_NAME" "$GITHUB_SHA"
+            awk '/^## / { if (section++) exit } section' CHANGELOG.md
+            printf '\nAPK SHA-256: `%s`\n' "$AZMUSIC_APK_SHA256"
+          } > release-apks/release-notes.md
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
@@ -102,11 +143,7 @@ jobs:
         with:
           tag_name: latest
           name: AzMusic Latest
-          body: |
-            Build number: ${{ steps.apk.outputs.version_code }}
-            Automatically rebuilt from commit ${{ github.sha }}.
-
-            `AzMusic.apk` is the production Android app.
+          body_path: release-apks/release-notes.md
           prerelease: false
           make_latest: true
           files: release-apks/AzMusic.apk

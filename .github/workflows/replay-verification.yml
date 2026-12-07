@@ -1,0 +1,50 @@
+name: Verify Android changes
+
+on:
+  pull_request:
+    branches:
+      - feature/email-activation-access
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - '*.gradle.kts'
+      - '.github/workflows/replay-verification.yml'
+      - '.github/scripts/boot-android-ci-device.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Verify app behavior on Android 34
+        run: |
+          set -euo pipefail
+          source .github/scripts/boot-android-ci-device.sh azmusic-test "$RUNNER_TEMP/azmusic-emulator.log"
+          ./gradlew :app:connectedDebugAndroidTest
+      - name: Build, test and lint Android app
+        if: ${{ !cancelled() }}
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Upload Android verification reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: azmusic-verification
+          path: |
+            app/build/reports/
+            app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/azmusic-emulator.log
+          if-no-files-found: ignore

@@ -25,7 +25,7 @@ internal object ReplayAudioCatalog {
         .followSslRedirects(false)
         .build()
 
-    suspend fun prepare(context: Context, trackId: String, downloadedPath: String?, target: File): File =
+    suspend fun prepare(context: Context, trackId: String, downloadedPath: String?, target: File, online: Boolean = true): File =
         withContext(Dispatchers.IO) {
             val catalog = try {
                 context.assets.open("replay_audio_catalog.json").bufferedReader().use {
@@ -61,8 +61,9 @@ internal object ReplayAudioCatalog {
                     ready = true
                     return@withContext target
                 }
-                if (url == null) {
+                if (url == null || !online) {
                     throw ReplayAudioUnavailable(when {
+                        !online -> "The approved recording is not available offline."
                         source.isNotBlank() -> "The approved online source is not a valid HTTPS address."
                         downloaded != null -> "The in-app download could not be matched to the approved recording."
                         else -> "The approved copy is missing from your in-app downloads."
@@ -117,4 +118,38 @@ internal object ReplayAudioCatalog {
         }
         return written > 0 && digest.digest().joinToString("") { "%02x".format(it) } == expected
     }
+}
+
+internal data class ReplayApprovedAudio(val file: File, val duration: Long, val title: String, val wave: List<Float>?)
+
+internal suspend fun prepareReplayAudio(
+    context: Context,
+    viewModel: StatisticsViewModel,
+    snapshot: com.wavelength.music.data.model.ReplaySnapshot,
+    online: Boolean
+): ReplayApprovedAudio {
+    val ranked = listOfNotNull(snapshot.rankings.songs.firstOrNull()?.let { it.trackId to it.name },
+        snapshot.rankings.artists.firstOrNull()?.let { it.trackId to it.soundtrackName })
+        .filter { it.first.isNotBlank() }.distinctBy { it.first }
+    for ((id, title) in ranked) {
+        val file = withContext(Dispatchers.IO) { File.createTempFile("replay-approved-", ".audio", context.cacheDir) }
+        var ready = false
+        try {
+            val download = viewModel.replayDownloadedTrack(id)
+            ReplayAudioCatalog.prepare(context, id, download?.audioUrl, file, online)
+            val duration = replayAudioDuration(context, Uri.fromFile(file))
+            val wave = if (duration > 120_000) null else try {
+                readReplayWaveform(file, duration)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+            ready = true
+            return ReplayApprovedAudio(file, duration, title, wave)
+        } catch (_: ReplayAudioUnavailable) {
+            // Try the top artist's highest-ranked recording only if its own catalog entry passes.
+        } finally {
+            if (!ready) file.delete()
+        }
+    }
+    throw ReplayAudioUnavailable("No ranked track has a usable approved soundtrack. Export a silent video instead.")
 }

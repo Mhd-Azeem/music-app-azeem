@@ -2,10 +2,11 @@ package com.wavelength.music.data.repository
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,16 +30,32 @@ class ListeningTimeRepository @Inject constructor(
     val summary: StateFlow<ListeningTimeSummary> = _summary.asStateFlow()
 
     @Synchronized
-    fun recordListening(deltaMs: Long) {
+    fun recordListening(deltaMs: Long, endMs: Long = System.currentTimeMillis()) {
         if (deltaMs <= 0L) return
-        val key = dayKey(System.currentTimeMillis())
-        val current = prefs.getLong("day:$key", 0L)
-        prefs.edit()
-            .putLong("day:$key", current + deltaMs)
-            .putLong("all_time_ms", prefs.getLong("all_time_ms", 0L) + deltaMs)
-            .apply()
+        val zone = ZoneId.systemDefault()
+        val editor = prefs.edit()
+        var start = endMs - deltaMs
+        while (start < endMs) {
+            val day = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+            val boundary = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = minOf(endMs, boundary)
+            val key = "day:${day.format(DateTimeFormatter.BASIC_ISO_DATE)}"
+            editor.putLong(key, prefs.getLong(key, 0L) + end - start)
+            start = end
+        }
+        editor.putLong("all_time_ms", prefs.getLong("all_time_ms", 0L) + deltaMs).apply()
         _summary.value = calculateSummary()
     }
+
+    fun replayDays(): Map<LocalDate, Long> = prefs.all.entries.mapNotNull { (key, value) ->
+        if (!key.startsWith("day:") || value !is Long) return@mapNotNull null
+        val day = runCatching { LocalDate.parse(key.removePrefix("day:"), DateTimeFormatter.BASIC_ISO_DATE) }
+            .getOrNull() ?: return@mapNotNull null
+        day to value
+    }.toMap()
+
+    fun earliestReplayDayMs(): Long? = replayDays().keys.minOrNull()?.atStartOfDay(ZoneId.systemDefault())
+        ?.toInstant()?.toEpochMilli()
 
     private fun calculateSummary(): ListeningTimeSummary {
         val now = System.currentTimeMillis()
@@ -66,24 +83,6 @@ class ListeningTimeRepository @Inject constructor(
     @Synchronized
     fun refresh() { _summary.value = calculateSummary() }
 
-    private fun pruneOldDays() {
-        val cutoff = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -60) }.timeInMillis
-        val editor = prefs.edit()
-        prefs.all.keys
-            .filter { it.startsWith("day:") }
-            .forEach { key ->
-                val raw = key.removePrefix("day:")
-                val parsed = runCatching { DATE_FORMAT.parse(raw)?.time ?: Long.MAX_VALUE }.getOrDefault(Long.MAX_VALUE)
-                if (parsed < cutoff) editor.remove(key)
-            }
-        editor.apply()
-    }
-
-    private fun dayKey(timeMs: Long): String = synchronized(DATE_FORMAT) {
-        DATE_FORMAT.format(Date(timeMs))
-    }
-
-    private companion object {
-        val DATE_FORMAT = SimpleDateFormat("yyyyMMdd", Locale.US)
-    }
+    private fun dayKey(timeMs: Long): String = Instant.ofEpochMilli(timeMs).atZone(ZoneId.systemDefault())
+        .toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
 }

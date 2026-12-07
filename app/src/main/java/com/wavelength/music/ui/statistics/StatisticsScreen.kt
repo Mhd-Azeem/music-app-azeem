@@ -42,6 +42,7 @@ import com.wavelength.music.activation.AdminActivationViewModel
 fun StatisticsScreen(
     onBack: () -> Unit,
     onOpenAdmin: () -> Unit = {},
+    onOpenPlaylist: (Long) -> Unit = {},
     minimal: Boolean = false,
     viewModel: StatisticsViewModel = hiltViewModel(),
     adminViewModel: AdminActivationViewModel = hiltViewModel()
@@ -55,9 +56,9 @@ fun StatisticsScreen(
     val adminAuthenticated by adminViewModel.isAuthenticated.collectAsStateWithLifecycle()
     val userStats by adminViewModel.userStats.collectAsStateWithLifecycle()
     val adminLoading by adminViewModel.isLoading.collectAsStateWithLifecycle()
-    var replayOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var replayOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (replayOpen) {
-        ReplayPanel(viewModel) { replayOpen = false }
+        ReplayPanel(viewModel, onOpenPlaylist) { replayOpen = false }
         return
     }
     var selectedTab by remember { mutableIntStateOf(0) }

@@ -12,9 +12,11 @@ import androidx.room.RoomDatabase
         PlaylistTrackEntity::class,
         DownloadedTrackEntity::class,
         SearchHistoryEntity::class,
-        PlayEventEntity::class
+        PlayEventEntity::class,
+        ReplayRadioBucket::class,
+        ReplayPlaylistLink::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,4 +27,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun searchHistoryDao(): SearchHistoryDao
     abstract fun playEventDao(): PlayEventDao
+    abstract fun replayRadioDao(): ReplayRadioDao
 }
