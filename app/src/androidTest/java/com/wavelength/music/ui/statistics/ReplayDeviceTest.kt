@@ -9,6 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wavelength.music.data.local.AppDatabase
 import com.wavelength.music.data.local.PlayEventEntity
+import com.wavelength.music.data.local.PlaylistTrackEntity
+import com.wavelength.music.data.local.ReplayRadioBucket
 import com.wavelength.music.data.local.libraryMigrations
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -25,13 +27,17 @@ class ReplayDeviceTest {
         ReplayStory("Second story", "Second frame", "A different slide for MP4 decoding.")
     )
 
+    private suspend fun withDatabase(name: String, block: suspend (AppDatabase) -> Unit) {
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*libraryMigrations).build()
+        try { block(database) } finally { database.close() }
+    }
+
     @Test fun migrationPreservesPlayHistoryAndAddsUnknownLanguage() = runBlocking {
         val name = "replay-migration-test"
         context.deleteDatabase(name)
-        fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(*libraryMigrations).build()
         try {
-            open().use { db ->
+            withDatabase(name) { db ->
                 db.playEventDao().insert(PlayEventEntity(
                     trackId = "retained", name = "Retained track", artist = "Artist",
                     albumArtUrl = "", audioUrl = "", playedAt = 123_456_789, replayCredits = "v2\n42\tArtist"
@@ -51,13 +57,34 @@ class ReplayDeviceTest {
                     version = 8
                 }
             }
-            open().use { db ->
+            withDatabase(name) { db ->
                 val retained = db.playEventDao().replayCounts(123_456_789, 123_456_790).single()
                 assertEquals("retained", retained.trackId)
                 assertEquals("", retained.language)
                 assertEquals("v2\n42\tArtist", retained.replayCredits)
                 assertTrue(db.playEventDao().replayCounts(0, 123_456_789).isEmpty())
                 assertTrue(db.replayRadioDao().observeBuckets(0, Long.MAX_VALUE).first().isEmpty())
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
+    @Test fun radioBucketsAccumulateAndReplayPlaylistSaveIsIdempotent() = runBlocking {
+        val name = "replay-persistence-test"
+        context.deleteDatabase(name)
+        try {
+            withDatabase(name) { db ->
+                val songs = db.playlistDao()
+                val saved = PlaylistTrackEntity(playlistId = 0, trackId = "track-a", name = "First",
+                    artist = "Artist", albumArtUrl = "", audioUrl = "", source = "LOCAL")
+                val first = songs.createReplayPlaylist("retained", "Replay", listOf(saved, saved))
+                val second = songs.createReplayPlaylist("retained", "Replay", listOf(saved.copy(trackId = "track-b")))
+                assertEquals(first, second)
+                assertEquals(listOf("track-a"), songs.getOrderedTracks(first).map { it.trackId })
+                val radio = db.replayRadioDao()
+                radio.addBuckets(listOf(ReplayRadioBucket("station-a", "Station A", 100, 3_000)))
+                radio.addBuckets(listOf(ReplayRadioBucket("station-a", "Station A", 100, 2_000),
+                    ReplayRadioBucket("station-a", "Station A", 101, 500)))
+                assertEquals(5_000L, radio.observeBuckets(100, 101).first().single().durationMs)
             }
         } finally { context.deleteDatabase(name) }
     }
