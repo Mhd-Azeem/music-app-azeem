@@ -109,13 +109,17 @@ jobs:
         run: |
           set -euo pipefail
           source .github/scripts/boot-android-ci-device.sh azmusic-upgrade "$RUNNER_TEMP/azmusic-upgrade.log"
+          launch_installed_app() {
+            launcher="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.wavelength.music | tail -1 | tr -d '\r')"
+            [[ "$launcher" == com.wavelength.music/* ]]
+            adb shell am start -W -n "$launcher"
+            sleep 3
+            adb shell pidof com.wavelength.music
+          }
           adb install "$RUNNER_TEMP/AzMusic.apk"
-          adb shell am start -W -n com.wavelength.music/.MainActivity
-          adb shell pidof com.wavelength.music
+          launch_installed_app
           adb install -r release-apks/AzMusic.apk
-          adb shell am start -W -n com.wavelength.music/.MainActivity
-          sleep 3
-          adb shell pidof com.wavelength.music
+          launch_installed_app
       - name: Prepare release notes
         env:
           AZMUSIC_VERSION_CODE: ${{ steps.apk.outputs.version_code }}

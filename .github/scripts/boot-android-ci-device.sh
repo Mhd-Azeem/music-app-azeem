@@ -22,7 +22,22 @@ export PATH="$(dirname "$azmusic_sdkmanager"):$ANDROID_HOME/platform-tools:$ANDR
 sudo chown "$USER" /dev/kvm
 (set +o pipefail; yes | "$azmusic_sdkmanager" --sdk_root="$ANDROID_HOME" --licenses > /dev/null)
 "$azmusic_sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "system-images;android-34;default;x86_64"
-printf 'no\n' | avdmanager create avd --name "$azmusic_avd" --package "system-images;android-34;default;x86_64" --force
+export ANDROID_AVD_HOME="$RUNNER_TEMP/azmusic-avd"
+azmusic_avd_path="$ANDROID_AVD_HOME/$azmusic_avd.avd"
+mkdir -p "$azmusic_avd_path"
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$azmusic_avd_path" > "$ANDROID_AVD_HOME/$azmusic_avd.ini"
+cat > "$azmusic_avd_path/config.ini" <<'AVD_CONFIG'
+abi.type=x86_64
+hw.cpu.arch=x86_64
+hw.cpu.ncore=2
+hw.ramSize=2048
+hw.lcd.width=480
+hw.lcd.height=854
+hw.lcd.density=160
+disk.dataPartition.size=768M
+image.sysdir.1=system-images/android-34/default/x86_64/
+tag.id=default
+AVD_CONFIG
 emulator -avd "$azmusic_avd" -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect \
     > "$azmusic_emulator_log" 2>&1 &
 azmusic_emulator_pid=$!
