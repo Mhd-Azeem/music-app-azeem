@@ -14,6 +14,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.Crossfade
+import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -50,6 +61,7 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
     var day by remember { mutableLongStateOf(ReplayRange.TODAY.since()) }
     val time by viewModel.listeningTime.collectAsStateWithLifecycle()
     var data by remember(range, day) { mutableStateOf<ReplayData?>(null) }
+    var storyOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val portraitCache = remember { mutableMapOf<String, String>() }
     LaunchedEffect(Unit) {
@@ -131,12 +143,16 @@ internal fun ReplayPanel(viewModel: StatisticsViewModel, close: () -> Unit) {
         else Toast.makeText(context, "Storage permission is needed to save a photo", Toast.LENGTH_LONG).show()
     }
 
+    if (storyOpen && current != null) {
+        ReplayCinematic(current, duration, range.label) { storyOpen = false }
+    }
     Scaffold(topBar = { TopAppBar(title = { Text("AzMusic Replay") }, navigationIcon = {
         IconButton(onClick = close) { Icon(Icons.Filled.ArrowBack, "Back") }
     }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
+                Button(enabled = current != null && !busy, onClick = { storyOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Play cinematic Replay") }
                 Text("Listening period", style = MaterialTheme.typography.titleSmall)
                 Box {
                     OutlinedButton(enabled = !busy, onClick = { rangeMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -243,4 +259,65 @@ private fun sharePosterUri(context: Context, bitmap: Bitmap): Uri {
     val file = File(directory, "AzMusic-Replay-" + System.currentTimeMillis() + ".png")
     file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     return FileProvider.getUriForFile(context, context.packageName + ".replayfiles", file)
+}
+
+private data class CinematicSlide(val heading: String, val hero: String, val detail: String, val art: String = "")
+
+@Composable
+private fun ReplayCinematic(data: ReplayData, duration: Long, period: String, close: () -> Unit) {
+    val slides = remember(data, duration, period) {
+        buildList {
+            add(CinematicSlide("AZ MUSIC REPLAY", period, "Your recorded music journey"))
+            add(CinematicSlide("LISTENING TIME", (duration / 60000).toString(), "Recorded minutes"))
+            add(CinematicSlide("YOUR MUSIC", data.plays.toString(), "Recorded plays"))
+            data.songs.firstOrNull()?.let { add(CinematicSlide("ON REPEAT", it.name, "${it.plays} plays", it.art)) }
+            data.artists.firstOrNull()?.let { add(CinematicSlide("TOP ARTIST", it.name, "${it.plays} credited plays")) }
+            if (data.songs.isNotEmpty()) add(CinematicSlide("TOP SONGS", "Your favourites", data.songs.mapIndexed { i, s -> "${i+1}. ${s.name}" }.joinToString("\n")))
+            if (data.artists.isNotEmpty()) add(CinematicSlide("TOP ARTISTS", "Your sound", data.artists.mapIndexed { i, s -> "${i+1}. ${s.name}" }.joinToString("\n")))
+            add(CinematicSlide("THAT'S YOUR REPLAY", "Every beat counts", "Based on available listening history"))
+        }
+    }
+    var index by remember { mutableIntStateOf(0) }
+    var paused by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(index, paused) {
+        while (!paused && progress < 1f) { delay(50); progress = (progress + 0.00625f).coerceAtMost(1f) }
+        if (!paused && progress >= 1f && index < slides.lastIndex) { progress = 0f; index++ }
+    }
+    val lime = Color(0xFFB7F34C)
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF101511)).pointerInput(index) {
+            detectTapGestures(onPress = { paused = true; try { tryAwaitRelease() } finally { paused = false } },
+                onTap = { point ->
+                    val next = if (point.x < size.width / 2f) index - 1 else index + 1
+                    if (next in slides.indices) { progress = 0f; index = next } else if (next > slides.lastIndex) close()
+                })
+        }) {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        slides.indices.forEach { i ->
+                            Box(Modifier.weight(1f).height(4.dp).background(Color.DarkGray)) {
+                                Box(Modifier.fillMaxWidth(if (i < index) 1f else if (i == index) progress else 0f).fillMaxHeight().background(lime))
+                            }
+                        }
+                    }
+                    TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("Close", color = lime) }
+                }
+                Crossfade(targetState = index, label = "Replay story") { i ->
+                    val slide = slides[i]
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(slide.heading, color = lime, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (slide.art.isNotBlank()) AsyncImage(model = slide.art, contentDescription = null, modifier = Modifier.fillMaxWidth().height(180.dp))
+                        Text(slide.hero, color = lime, fontWeight = FontWeight.Black, fontSize = 42.sp, lineHeight = 46.sp)
+                        Text(slide.detail, color = Color.White, fontSize = 20.sp, lineHeight = 28.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(enabled = index > 0, onClick = { progress = 0f; index-- }) { Text("Previous", color = lime) }
+                    TextButton(onClick = { if (index == slides.lastIndex) close() else { progress = 0f; index++ } }) { Text(if (index == slides.lastIndex) "Finish" else "Next", color = lime) }
+                }
+            }
+        }
+    }
 }
