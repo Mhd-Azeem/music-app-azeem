@@ -93,8 +93,11 @@ jobs:
           candidate_cert="$(certificate "$candidate")"
           previous_code="$(version_code "$previous")"
           candidate_code="$(version_code "$candidate")"
-          test -n "$previous_cert" && test "$previous_cert" = "$candidate_cert"
-          test -n "$previous_code" && test -n "$candidate_code" && test "$candidate_code" -gt "$previous_code"
+          test -n "$previous_cert"
+          test "$previous_cert" = "$candidate_cert"
+          test -n "$previous_code"
+          test -n "$candidate_code"
+          test "$candidate_code" -gt "$previous_code"
           test "$(package_name "$previous")" = "com.wavelength.music"
           test "$(package_name "$candidate")" = "com.wavelength.music"
           candidate_version="$(version_name "$candidate")"
@@ -105,14 +108,7 @@ jobs:
       - name: Smoke-test signed upgrade on Android 34
         run: |
           set -euo pipefail
-          sudo chown "$USER" /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-34;default;x86_64"
-          echo no | avdmanager create avd --name azmusic-upgrade --package "system-images;android-34;default;x86_64" --force
-          emulator -avd azmusic-upgrade -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/azmusic-upgrade.log" 2>&1 &
-          export ANDROID_SERIAL=emulator-5554
-          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
-          adb shell input keyevent 82
+          source .github/scripts/boot-android-ci-device.sh azmusic-upgrade "$RUNNER_TEMP/azmusic-upgrade.log"
           adb install "$RUNNER_TEMP/AzMusic.apk"
           adb shell am start -W -n com.wavelength.music/.MainActivity
           adb shell pidof com.wavelength.music

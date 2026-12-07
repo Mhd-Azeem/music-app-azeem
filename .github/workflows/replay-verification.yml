@@ -10,6 +10,7 @@ on:
       - 'gradlew'
       - '*.gradle.kts'
       - '.github/workflows/replay-verification.yml'
+      - '.github/scripts/boot-android-ci-device.sh'
 
 permissions:
   contents: read
@@ -34,14 +35,7 @@ jobs:
       - name: Boot Android 34 and run instrumentation tests
         run: |
           set -euo pipefail
-          sudo chown "$USER" /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-34;default;x86_64"
-          echo no | avdmanager create avd --name azmusic-test --package "system-images;android-34;default;x86_64" --force
-          emulator -avd azmusic-test -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/azmusic-emulator.log" 2>&1 &
-          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-          export ANDROID_SERIAL=emulator-5554
-          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
-          adb shell input keyevent 82
+          source .github/scripts/boot-android-ci-device.sh azmusic-test "$RUNNER_TEMP/azmusic-emulator.log"
           ./gradlew :app:connectedDebugAndroidTest
       - name: Upload Android verification reports
         if: always()
