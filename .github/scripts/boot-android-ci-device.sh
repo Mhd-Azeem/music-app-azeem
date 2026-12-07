@@ -7,16 +7,15 @@ export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sd
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 mkdir -p "$ANDROID_HOME/cmdline-tools"
 
-azmusic_sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
-if [ -z "$azmusic_sdkmanager" ]; then
+azmusic_sdkmanager="$ANDROID_HOME/cmdline-tools/19.0/bin/sdkmanager"
+if [ ! -x "$azmusic_sdkmanager" ]; then
     azmusic_cli_zip="$RUNNER_TEMP/azmusic-android-cli.zip"
     curl --fail --location --silent --show-error --retry 3 \
-        https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o "$azmusic_cli_zip"
-    printf '%s  %s\n' '004febf4fc1c08a429c3a8bb9811ce5b48c69652' "$azmusic_cli_zip" | sha1sum --check --status
+        https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o "$azmusic_cli_zip"
+    printf '%s  %s\n' '5fdcc763663eefb86a5b8879697aa6088b041e70' "$azmusic_cli_zip" | sha1sum --check --status
     mkdir -p "$RUNNER_TEMP/azmusic-android-cli"
     unzip -q "$azmusic_cli_zip" -d "$RUNNER_TEMP/azmusic-android-cli"
-    mv "$RUNNER_TEMP/azmusic-android-cli/cmdline-tools" "$ANDROID_HOME/cmdline-tools/azmusic-ci"
-    azmusic_sdkmanager="$ANDROID_HOME/cmdline-tools/azmusic-ci/bin/sdkmanager"
+    mv "$RUNNER_TEMP/azmusic-android-cli/cmdline-tools" "$ANDROID_HOME/cmdline-tools/19.0"
 fi
 
 export PATH="$(dirname "$azmusic_sdkmanager"):$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
