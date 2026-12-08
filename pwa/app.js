@@ -54,11 +54,11 @@
   }
   function trackCard(track, index) {
     const safe=escapeHtml(JSON.stringify(track).replace(/</g,'\\u003c'));
-    return `<article class="music-card"><img class="cover" loading="lazy" src="${escapeHtml(art(track))}" alt="${escapeHtml(track.name)} cover" onerror="this.style.visibility='hidden'"><div class="music-meta"><strong title="${escapeHtml(track.name)}">${escapeHtml(track.name)}</strong><small title="${escapeHtml(track.artistName)}">${escapeHtml(track.artistName)}</small><div class="track-actions"><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="${isLiked(track.id)?'Remove from':'Add to'} favorites">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><button class="play-card" data-play="${index}" data-track='${safe}' aria-label="Play ${escapeHtml(track.name)}">▶</button></div></div></article>`;
+    return `<article class="music-card"><img class="cover" loading="lazy" decoding="async" src="${escapeHtml(art(track))}" alt="${escapeHtml(track.name)} cover" onerror="this.style.visibility='hidden'"><div class="music-meta"><strong title="${escapeHtml(track.name)}">${escapeHtml(track.name)}</strong><small title="${escapeHtml(track.artistName)}">${escapeHtml(track.artistName)}</small><div class="track-actions"><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="${isLiked(track.id)?'Remove from':'Add to'} favorites">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><button class="play-card" data-play="${index}" data-track='${safe}' aria-label="Play ${escapeHtml(track.name)}">▶</button></div></div></article>`;
   }
   function trackRow(track,index) {
     const safe=escapeHtml(JSON.stringify(track).replace(/</g,'\\u003c'));
-    return `<article class="track-row" data-play="${index}" data-track='${safe}' tabindex="0" role="button" aria-label="Play ${escapeHtml(track.name)}"><img loading="lazy" src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><div class="track-row-info"><strong>${escapeHtml(track.name)}</strong><small>${escapeHtml(track.artistName)}</small></div><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="Toggle favorite">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><span class="row-play" aria-hidden="true">▶</span></article>`;
+    return `<article class="track-row" data-play="${index}" data-track='${safe}' tabindex="0" role="button" aria-label="Play ${escapeHtml(track.name)}"><img loading="lazy" decoding="async" src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><div class="track-row-info"><strong>${escapeHtml(track.name)}</strong><small>${escapeHtml(track.artistName)}</small></div><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="Toggle favorite">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><span class="row-play" aria-hidden="true">▶</span></article>`;
   }
   function renderTracks(tracks, title='Tracks', layout='list') {
     if (!tracks?.length) return `<div class="empty-state"><strong>No ${escapeHtml(title.toLowerCase())} yet</strong>Play a song or search the catalog to get started.</div>`;
@@ -83,11 +83,11 @@
       <div class="footer-note">Music catalog provided by the configured JioSaavn API. Playback history stays on this device.</div>`;
     const seq=++state.searchSeq;
     try {
-      const json=await fetchJson('search/songs',{query:'Tamil hits',page:0,limit:16});
+      const json=await fetchJson('search/songs',{query:'Tamil hits',page:0,limit:10});
       if(seq!==state.searchSeq||state.page!=='home')return;
       const tracks=(json.data?.results||[]).map(normalize).filter(t=>t.audioUrl);
       const quick=$('#quickPicks'), starter=$('#starterTracks');
-      if(quick)quick.innerHTML=tracks.slice(0,6).map((track,i)=>`<button class="quick-card" data-track='${escapeHtml(JSON.stringify(track))}' data-play-quick="${i}"><img src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><span>${escapeHtml(track.name)}</span></button>`).join('');
+      if(quick)quick.innerHTML=tracks.slice(0,6).map((track,i)=>`<button class="quick-card" data-track='${escapeHtml(JSON.stringify(track))}' data-play-quick="${i}"><img loading="lazy" decoding="async" src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><span>${escapeHtml(track.name)}</span></button>`).join('');
       if(starter)starter.innerHTML=renderTracks(tracks.slice(0,10),'popular songs','carousel');
     } catch { if(state.page==='home')page.insertAdjacentHTML('beforeend','<p class="footer-note">Music is unavailable. Search again when you’re back online.</p>'); }
   }
