@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101512">
+  <meta name="theme-color" content="#07111f">
   <meta name="description" content="AZ Music — listen, discover, and replay your year in music.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -22,18 +22,18 @@
         <button data-page="home" class="nav-item active"><i>⌂</i>Home</button>
         <button data-page="search" class="nav-item"><i>⌕</i>Search</button>
         <button data-page="library" class="nav-item"><i>▤</i>Your Library</button>
-        <button data-page="radio" class="nav-item"><i>◉</i>Radio</button>
-        <button data-page="replay" class="nav-item"><i>✦</i>Replay</button>
       </nav>
       <div class="sidebar-bottom"><span class="online-dot"></span> Your music, wherever you are</div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div class="topbar-brand"><img src="icons/icon.svg" alt=""><span>AZ <b>MUSIC</b></span></div>
+        <button class="topbar-brand" data-page="home" aria-label="AZ Music home"><img src="icons/icon.svg" alt=""><span>AZ <b>MUSIC</b></span></button>
         <div class="topbar-actions">
           <button id="installBtn" class="install-btn" hidden>⇩ Install app</button>
-          <button id="profileBtn" class="profile-chip" aria-label="Settings">AZ</button>
+          <button data-page="replay" class="top-action">Stats</button>
+          <button data-page="radio" class="top-action radio-shortcut" aria-label="Open Radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2ZM5 8h8v8H5V8Zm14 9h-4v-2h4v2Zm0-4h-4v-2h4v2Zm0-4h-4V7h4v2Z"/></svg></button>
+          <button id="profileBtn" class="profile-chip" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19.4 13.5 1.4 1.1-1.4 2.4-1.7-.7a7.7 7.7 0 0 1-1.4.8l-.3 1.9h-2.8l-.3-1.9a7.7 7.7 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a6.8 6.8 0 0 1 0-1.6l-1.4-1.1 1.4-2.4 1.7.7a7.7 7.7 0 0 1 1.4-.8l.3-1.9h2.8l.3 1.9a7.7 7.7 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a6.8 6.8 0 0 1 0 1.6ZM14.6 12.7a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></svg></button>
         </div>
       </header>
       <section id="page" class="page" aria-live="polite"></section>
@@ -41,11 +41,9 @@
     </main>
 
     <nav class="mobile-nav" aria-label="Main navigation">
-      <button data-page="home" class="mobile-nav-item active"><i>⌂</i><span>Home</span></button>
-      <button data-page="search" class="mobile-nav-item"><i>⌕</i><span>Search</span></button>
-      <button data-page="library" class="mobile-nav-item"><i>▤</i><span>Library</span></button>
-      <button data-page="radio" class="mobile-nav-item"><i>◉</i><span>Radio</span></button>
-      <button data-page="replay" class="mobile-nav-item"><i>✦</i><span>Replay</span></button>
+      <button data-page="home" class="mobile-nav-item active" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 12h3v9h6v-6h2v6h6v-9h3L12 3Z"/></svg><span>Home</span></button>
+      <button data-page="search" class="mobile-nav-item" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5Zm-5 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z"/></svg><span>Search</span></button>
+      <button data-page="library" class="mobile-nav-item" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v2H4V3Zm-1 4h18v2H3V7Zm2 4h14v10H5V11Zm3 2v6l5-3-5-3Z"/></svg><span>Library</span></button>
     </nav>
 
     <section id="player" class="player-bar" hidden aria-label="Music player">
