@@ -1,4 +1,4 @@
-const CACHE='azmusic-pwa-v9';
+const CACHE='azmusic-pwa-v10';
 const SHELL=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./icons/azmusic-waveform-v6.svg','./icons/azmusic-waveform-192-v6.png','./icons/azmusic-waveform-512-v6.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
