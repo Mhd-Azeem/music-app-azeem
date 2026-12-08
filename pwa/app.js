@@ -41,9 +41,10 @@
   const apiUrl = (path, params={}) => { const url=new URL(path, state.api.endsWith('/') ? state.api : `${state.api}/`); Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v)); return url; };
   async function fetchJson(path, params) {
     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
-    let response;try{response=await fetch(apiUrl(path, params), { headers: { accept:'application/json' },signal:controller.signal });}catch(error){throw new Error(error.name==='AbortError'?'Music request timed out. Please retry.': 'Music service is unreachable. Please retry.');}finally{clearTimeout(timer);}
-    if (!response.ok) throw new Error(`Music service returned ${response.status}`);
-    return response.json();
+    try{const response=await fetch(apiUrl(path, params), { headers: { accept:'application/json' },signal:controller.signal });
+      if(!response.ok)throw new Error(`Music service returned ${response.status}`);
+      return await response.json();
+    }catch(error){throw new Error(error.name==='AbortError'?'Music request timed out. Please retry.':error.message||'Music service is unreachable. Please retry.');}finally{clearTimeout(timer);}
   }
   function normalize(song) {
     const images=song.image || [];
@@ -166,9 +167,10 @@
   }
   async function activationRequest(path, options={}) {
     const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
-    let response;try{response=await fetch(new URL(path,ACTIVATION_API),{...options,cache:'no-store',signal:controller.signal});}catch(error){throw new Error(error.name==='AbortError'?'Activation request timed out. Please retry.':'Activation service is unreachable. Please retry.');}finally{clearTimeout(timer);}
-    const data=await response.json();if(!response.ok)throw new Error(data.error||`Activation service returned ${response.status}`);
-    state.activation=data.activation;state.activationVerifiedAt=Date.now();save('activation',state.activation);return data.activation;
+    try{const response=await fetch(new URL(path,ACTIVATION_API),{...options,cache:'no-store',signal:controller.signal});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||`Activation service returned ${response.status}`);
+      state.activation=data.activation;state.activationVerifiedAt=Date.now();save('activation',state.activation);return data.activation;
+    }catch(error){throw new Error(error.name==='AbortError'?'Activation request timed out. Please retry.':error.message||'Activation service is unreachable. Please retry.');}finally{clearTimeout(timer);}
   }
   async function verifyActivation(force=false) {
     const record=state.activation;
@@ -272,7 +274,7 @@
     if(event.target.id==='profileBtn'){setPage('settings');return;}
   });
   document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('.track-row,.music-card')){event.preventDefault();event.target.click();}});
-  document.addEventListener('submit',async event=>{if(event.target.id!=='activationForm')return;event.preventDefault();const email=$('#activationEmail').value.trim().toLowerCase();state.activationBusy=true;renderActivation('Checking access…');try{let record;if(state.activationTab==='register')record=await activationRequest('activation/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,deviceId:installationId})});else{const url=new URL('activation/status',ACTIVATION_API);url.searchParams.set('email',email);url.searchParams.set('deviceId',installationId);record=await activationRequest(url);if(record.status==='NOT_ACTIVATED'){state.activation={email:'',status:'NOT_ACTIVATED'};save('activation',state.activation);throw new Error('This email is not registered. Use Register to request access.');}}if(record.status==='ACTIVE')setPage('home');else renderActivation();}catch(error){renderActivation(error.message||'Could not contact activation service.');}finally{state.activationBusy=false;}});
+  document.addEventListener('submit',async event=>{if(event.target.id!=='activationForm')return;event.preventDefault();const email=$('#activationEmail').value.trim().toLowerCase();state.activationBusy=true;renderActivation('Checking access…');try{let record;if(state.activationTab==='register')record=await activationRequest('activation/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,deviceId:installationId})});else{const url=new URL('activation/status',ACTIVATION_API);url.searchParams.set('email',email);url.searchParams.set('deviceId',installationId);record=await activationRequest(url);if(record.status==='NOT_ACTIVATED'){state.activation={email:'',status:'NOT_ACTIVATED'};save('activation',state.activation);throw new Error('This email is not registered. Use Register to request access.');}}if(record.status==='ACTIVE')setPage('home');else renderActivation();}catch(error){renderActivation(error.message||'Could not contact activation service.');}finally{state.activationBusy=false;if(state.page==='activation'){const button=$('#activationForm button[type=submit]');if(button){button.disabled=false;button.textContent=state.activationTab==='login'?'Check access':'Request activation';}$('#page .inline-spinner')?.remove();}});
   document.addEventListener('change',async event=>{
     const target=event.target;
     if(target.id==='experienceMode'){state.experience=target.value;save('experience',state.experience);renderPage();return;}
