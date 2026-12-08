@@ -121,13 +121,17 @@ jobs:
           launch_installed_app() {
             launcher="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.wavelength.music | tail -1 | tr -d '\r')"
             [[ "$launcher" == com.wavelength.music/* ]]
-            adb shell am start -W -n "$launcher"
+            adb shell am force-stop com.wavelength.music
+            launch_result="$(adb shell am start -W -n "$launcher")"
+            printf '%s\n' "$launch_result"
+            grep -q "^Status: ok" <<< "$launch_result"
+            grep -q "^Activity: com.wavelength.music/" <<< "$launch_result"
             sleep 3
             adb shell pidof com.wavelength.music
           }
-          adb install "$RUNNER_TEMP/AzMusic.apk"
+          adb install -g "$RUNNER_TEMP/AzMusic.apk"
           launch_installed_app
-          adb install -r release-apks/AzMusic.apk
+          adb install -r -g release-apks/AzMusic.apk
           launch_installed_app
       - name: Prepare release notes
         env:
