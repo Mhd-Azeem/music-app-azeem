@@ -1,5 +1,8 @@
 (() => {
   const DEFAULT_API = 'https://jiosaavn-api.azeemzahira111.workers.dev/api/';
+  const ACTIVATION_API = 'https://activation-api.azeemzahira111.workers.dev/';
+  const installationId = localStorage.getItem('azmusic.installationId') || crypto.randomUUID();
+  localStorage.setItem('azmusic.installationId', installationId);
   const stations = [
     ['Shakthi FM','Tamil · 103.9 / 104.1 FM','https://mbc.thestreamtech.com:8086/stream'],
     ['Sooriyan FM','Tamil · 103.4 / 103.6 FM','https://radio.lotustechnologieslk.net:8006/'],
@@ -19,7 +22,9 @@
     api: localStorage.getItem('azmusic.api') || DEFAULT_API,
     favorites: read('favorites', []), recent: read('recent', []), playlists: read('playlists', []),
     plays: read('plays', {}), listenMs: read('listenMs', 0), queue: [], index: -1, active: null, radio: false, shuffle:false, repeat:0,
-    searchTimer: 0, searchSeq: 0
+    searchTimer: 0, searchSeq: 0, activation: read('activation', {email:'',status:'NOT_ACTIVATED'}),
+    activationVerifiedAt: 0, activationBusy: false, activationTab: 'login',
+    experience: read('experience','NORMAL'), theme: read('theme','CLASSIC')
   };
   const $ = s => document.querySelector(s);
   const page = $('#page'), audio = $('#audio'), player = $('#player');
@@ -49,7 +54,7 @@
   }
   function trackRow(track,index) {
     const safe=escapeHtml(JSON.stringify(track).replace(/</g,'\\u003c'));
-    return `<article class="track-row"><img loading="lazy" src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><div class="track-row-info"><strong>${escapeHtml(track.name)}</strong><small>${escapeHtml(track.artistName)}</small></div><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="Toggle favorite">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><button class="row-play" data-play="${index}" data-track='${safe}' aria-label="Play ${escapeHtml(track.name)}">▶</button></article>`;
+    return `<article class="track-row" data-play="${index}" data-track='${safe}' tabindex="0" role="button" aria-label="Play ${escapeHtml(track.name)}"><img loading="lazy" src="${escapeHtml(art(track))}" alt="" onerror="this.style.visibility='hidden'"><div class="track-row-info"><strong>${escapeHtml(track.name)}</strong><small>${escapeHtml(track.artistName)}</small></div><button class="icon-btn ${isLiked(track.id)?'liked':''}" data-like="${escapeHtml(track.id)}" aria-label="Toggle favorite">${isLiked(track.id)?'♥':'♡'}</button><button class="icon-btn" data-add="${escapeHtml(track.id)}" aria-label="Add to playlist">＋</button><span class="row-play" aria-hidden="true">▶</span></article>`;
   }
   function renderTracks(tracks, title='Tracks', layout='list') {
     if (!tracks?.length) return `<div class="empty-state"><strong>No ${escapeHtml(title.toLowerCase())} yet</strong>Play a song or search the catalog to get started.</div>`;
@@ -118,7 +123,24 @@
       </div><p class="footer-note">Replay starts counting when you listen in this browser. It does not import your Android app’s listening history. Use the share button to share this page.</p>`;
   }
   function renderSettings() {
-    page.innerHTML=`${header('Settings','Set the music catalog endpoint used by this PWA.')}<div class="settings-card"><strong>Music service</strong><p class="subhead">The PWA uses the same JioSaavn API service as AZ Music. A custom endpoint must allow browser CORS requests.</p><label for="apiInput">JioSaavn API base URL</label><input id="apiInput" value="${escapeHtml(state.api)}" spellcheck="false"><button id="saveApi" class="primary-btn" style="margin-top:15px">Save address</button><p class="footer-note">Your favorites, playlists, and playback recap are stored only in this browser. Use Settings → Clear site data in your browser to delete them.</p></div>`;
+    page.innerHTML=`${header('Settings')}<div class="settings-card"><h2>Account & access</h2><p class="subhead">${escapeHtml(state.activation.email || 'No email signed in')} · ${escapeHtml(state.activation.status)}</p><button class="primary-btn" data-page="activation">Email Activation</button>${state.activation.email?'<button class="text-btn" id="logoutActivation">Log out</button>':''}</div><div class="settings-card"><h2>Experience</h2><label for="experienceMode">App mode</label><select id="experienceMode"><option value="NORMAL">Normal</option><option value="MINIMAL">Minimal</option></select><label for="themeMode">Theme</label><select id="themeMode">${['CLASSIC','MARVEL','PINK','BLACK','GREY','OCEAN','SUNSET','LIQUID','LIQUID_PURPLE','LIQUID_ROSE'].map(t=>`<option value="${t}">${t.replaceAll('_',' ')}</option>`).join('')}</select></div><div class="settings-card"><h2>Music service</h2><label for="apiInput">JioSaavn API base URL</label><input id="apiInput" value="${escapeHtml(state.api)}" spellcheck="false"><button id="saveApi" class="primary-btn">Save address</button><p class="footer-note">Your browser collections and Replay stay on this device. Android-only playback controls require the APK.</p></div>`;
+    $('#experienceMode').value=state.experience;$('#themeMode').value=state.theme;
+  }
+  function renderActivation(message='') {
+    const record=state.activation;
+    page.innerHTML=`<div class="activation-screen"><div class="activation-heading"><img src="icons/icon.svg" alt=""><h1>Email Activation</h1><p>Your music. Your world.</p></div><div class="activation-card">${record.email?`<h2>${escapeHtml(record.status==='ACTIVE'?'Access active':record.status==='PENDING'?'Approval pending':record.status==='EXPIRED'?'Access expired':'Access unavailable')}</h2><p>${escapeHtml(record.email)}</p><p>${record.status==='PENDING'?'Your request is awaiting admin approval.':record.status==='ACTIVE'?'Your music is ready.':'Contact the administrator or submit a new request.'}</p><button class="primary-btn" id="checkActivation">Check status</button><button class="text-btn" id="logoutActivation">Use another email</button>`:`<div class="tabs"><button class="tab-btn ${state.activationTab==='login'?'active':''}" data-activation-tab="login">Login</button><button class="tab-btn ${state.activationTab==='register'?'active':''}" data-activation-tab="register">Register</button></div><h2>${state.activationTab==='login'?'Welcome back':'Request access'}</h2><form id="activationForm"><label for="activationEmail">Email address</label><input id="activationEmail" type="email" required autocomplete="email" placeholder="you@example.com"><button class="primary-btn" type="submit" ${state.activationBusy?'disabled':''}>${state.activationTab==='login'?'Check access':'Request activation'}</button></form>`}<p class="activation-message" role="status">${escapeHtml(message)}</p></div><button class="text-btn" data-page="radio">Open Radio FM</button></div>`;
+  }
+  async function activationRequest(path, options={}) {
+    const response=await fetch(new URL(path,ACTIVATION_API),{...options,cache:'no-store'});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||`Activation service returned ${response.status}`);
+    state.activation=data.activation;state.activationVerifiedAt=Date.now();save('activation',state.activation);return data.activation;
+  }
+  async function verifyActivation(force=false) {
+    const record=state.activation;
+    if(!record.email)return false;
+    if(!force&&state.activationVerifiedAt&&Date.now()-state.activationVerifiedAt<60000&&record.status==='ACTIVE'&&(!record.expirationDate||record.expirationDate>Date.now()))return true;
+    try { const url=new URL('activation/status',ACTIVATION_API);url.searchParams.set('email',record.email);url.searchParams.set('deviceId',installationId);const updated=await activationRequest(url);return updated.status==='ACTIVE'&&(!updated.expirationDate||updated.expirationDate>Date.now()); }
+    catch(error){audio.pause();renderActivation(error.message||'Activation status could not be verified.');return false;}
   }
   function renderNowPlaying() {
     const track=state.active;
@@ -130,7 +152,8 @@
   function renderPage() {
     document.body.classList.toggle('radio-mode',state.page==='radio');
     document.body.classList.toggle('now-playing-mode',state.page==='nowplaying');
-    switch(state.page){case 'search':renderSearch();break;case 'library':renderLibrary();break;case 'radio':renderRadio();break;case 'replay':renderReplay();break;case 'settings':renderSettings();break;case 'nowplaying':renderNowPlaying();break;default:state.page='home';renderHome();}
+    document.body.dataset.theme=state.theme.toLowerCase();document.body.classList.toggle('minimal-mode',state.experience==='MINIMAL');
+    switch(state.page){case 'activation':renderActivation();break;case 'search':renderSearch();break;case 'library':renderLibrary();break;case 'radio':renderRadio();break;case 'replay':renderReplay();break;case 'settings':renderSettings();break;case 'nowplaying':renderNowPlaying();break;default:state.page='home';renderHome();}
     document.querySelectorAll('[data-page]').forEach(button=>button.classList.toggle('active',button.dataset.page===state.page));
   }
   function updatePlayer() {
@@ -139,10 +162,11 @@
     updateNowPlaying();
   }
   function addRecent(track) { state.recent=[track,...state.recent.filter(t=>t.id!==track.id)].slice(0,40); save('recent',state.recent); }
-  function playTrack(track, queue=[track], index=0) {
+  async function playTrack(track, queue=[track], index=0) {
     if(!track?.audioUrl){toast('This track has no playable stream.');return;}
+    if(!await verifyActivation()){setPage('activation');return;}
     state.radio=false;state.queue=queue;state.index=index;state.active=track;audio.src=track.audioUrl;audio.play().then(()=>{addRecent(track);state.plays[track.id]??={track,count:0};state.plays[track.id].track=track;state.plays[track.id].count++;save('plays',state.plays);updatePlayer();}).catch(()=>toast('Playback could not start. Tap play to try again.'));updatePlayer();
-    if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:track.name,artist:track.artistName,album:track.albumName||'AZ Music',artwork:art(track)?[{src:art(track),sizes:'512x512'}]:[]});navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());navigator.mediaSession.setActionHandler('previoustrack',previous);navigator.mediaSession.setActionHandler('nexttrack',next);}
+    if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:track.name,artist:track.artistName,album:track.albumName||'AZ Music',artwork:art(track)?[{src:art(track),sizes:'512x512'}]:[]});navigator.mediaSession.setActionHandler('play',()=>verifyActivation().then(ok=>{if(ok)audio.play();}));navigator.mediaSession.setActionHandler('pause',()=>audio.pause());navigator.mediaSession.setActionHandler('previoustrack',previous);navigator.mediaSession.setActionHandler('nexttrack',next);}
   }
   function next(){if(!state.queue.length)return;if(state.repeat===2){audio.currentTime=0;audio.play().catch(()=>{});return;}const idx=state.shuffle?Math.floor(Math.random()*state.queue.length):(state.index+1)%state.queue.length;playTrack(state.queue[idx],state.queue,idx);}
   function previous(){if(audio.currentTime>3){audio.currentTime=0;return;}if(!state.queue.length)return;const idx=(state.index-1+state.queue.length)%state.queue.length;playTrack(state.queue[idx],state.queue,idx);}
@@ -152,18 +176,21 @@
   document.addEventListener('click',event=>{
     const nav=event.target.closest('[data-page]');if(nav){setPage(nav.dataset.page);return;}
     const goto=event.target.closest('[data-goto]');if(goto){setPage(goto.dataset.goto);return;}
+    const like=event.target.closest('[data-like]');if(like){const data=like.closest('.music-card,.track-row')?.querySelector('[data-track]')?.dataset.track||like.closest('[data-track]')?.dataset.track;const track=data?JSON.parse(data):([...state.favorites,...state.recent].find(t=>t.id===like.dataset.like)||state.plays[like.dataset.like]?.track);if(track)toggleLike(track);return;}
+    const add=event.target.closest('[data-add]');if(add){const card=add.closest('.music-card,.track-row');const track=JSON.parse((card.querySelector('[data-track]')||card).dataset.track);if(!state.playlists.length){const name=prompt('Create a playlist for this song:');if(name?.trim()){state.playlists.push({name:name.trim(),tracks:[track]});save('playlists',state.playlists);toast(`Added to ${name.trim()}`);}return;}const options=state.playlists.map((list,i)=>`${i+1}. ${list.name}`).join('\n');const choice=Number(prompt(`Add to which playlist? Enter its number.\n${options}`));const list=state.playlists[choice-1];if(list){if(!list.tracks.some(t=>t.id===track.id))list.tracks.push(track);save('playlists',state.playlists);toast(`Added to ${list.name}`);}return;}
     const play=event.target.closest('[data-play]');if(play){startSelected(play);return;}
     const quick=event.target.closest('[data-play-quick]');if(quick){startSelected(quick);return;}
     if(event.target.closest('#playerTrack')){setPage('nowplaying');return;}
     if(event.target.closest('#collapseNow')){setPage('home');return;}
-    if(event.target.closest('#npPlay')){audio.paused?audio.play().catch(()=>{}):audio.pause();return;}
+    if(event.target.closest('#npPlay')){if(audio.paused){if(!state.radio)verifyActivation().then(ok=>{if(ok)audio.play().catch(()=>{});else setPage('activation');});else audio.play().catch(()=>{});}else audio.pause();return;}
     if(event.target.closest('#npNext')){next();return;}
     if(event.target.closest('#npPrev')){previous();return;}
     if(event.target.closest('#npFavorite')){if(state.active)toggleLike(state.active);return;}
     if(event.target.closest('#npShuffle')){state.shuffle=!state.shuffle;$('#npShuffle').classList.toggle('liked',state.shuffle);return;}
     if(event.target.closest('#npRepeat')){state.repeat=(state.repeat+1)%3;$('#npRepeat').classList.toggle('liked',state.repeat>0);$('#npRepeat').textContent=state.repeat===2?'↻¹':'↻';return;}
-    const like=event.target.closest('[data-like]');if(like){const data=like.closest('.music-card,.track-row')?.querySelector('[data-track]')?.dataset.track;const track=data?JSON.parse(data):([...state.favorites,...state.recent].find(t=>t.id===like.dataset.like)||state.plays[like.dataset.like]?.track);if(track)toggleLike(track);else toast('Play this song first to save it.');return;}
-    const add=event.target.closest('[data-add]');if(add){const card=add.closest('.music-card,.track-row');const track=JSON.parse(card.querySelector('[data-track]').dataset.track);if(!state.playlists.length){const name=prompt('Create a playlist for this song:');if(name?.trim()){state.playlists.push({name:name.trim(),tracks:[track]});save('playlists',state.playlists);toast(`Added to ${name.trim()}`);}return;}const options=state.playlists.map((list,i)=>`${i+1}. ${list.name}`).join('\n');const choice=Number(prompt(`Add to which playlist? Enter its number.\n${options}`));const list=state.playlists[choice-1];if(list){if(!list.tracks.some(t=>t.id===track.id))list.tracks.push(track);save('playlists',state.playlists);toast(`Added to ${list.name}`);}return;}
+    const activationTab=event.target.closest('[data-activation-tab]');if(activationTab){state.activationTab=activationTab.dataset.activationTab;renderActivation();return;}
+    if(event.target.id==='checkActivation'){verifyActivation(true).then(ok=>{if(ok)setPage('home');else if(state.page==='activation')renderActivation('Still awaiting approval or unable to verify.');});return;}
+    if(event.target.id==='logoutActivation'){audio.pause();state.activation={email:'',status:'NOT_ACTIVATED'};state.activationVerifiedAt=0;save('activation',state.activation);setPage('activation');return;}
     const radio=event.target.closest('[data-radio]');if(radio){playRadio(stations[Number(radio.dataset.radio)]);return;}
     const radioFilter=event.target.closest('[data-radio-filter]');if(radioFilter){document.querySelectorAll('[data-radio-filter]').forEach(b=>b.classList.toggle('active',b===radioFilter));document.querySelectorAll('.station-card').forEach(card=>{card.hidden=radioFilter.dataset.radioFilter!=='All'&&card.dataset.language!==radioFilter.dataset.radioFilter;});return;}
     const genre=event.target.closest('.genre-chip');if(genre){document.querySelectorAll('.genre-chip').forEach(b=>b.classList.toggle('selected',b===genre));const query=genre.dataset.language==='All'?'Tamil hits':`${genre.dataset.language} hits`;fetchJson('search/songs',{query,page:0,limit:16}).then(json=>{if(state.page!=='home')return;const tracks=(json.data?.results||[]).map(normalize).filter(t=>t.audioUrl);const quick=$('#quickPicks'),starter=$('#starterTracks');if(quick)quick.innerHTML=tracks.slice(0,6).map((track,i)=>`<button class="quick-card" data-track='${escapeHtml(JSON.stringify(track))}' data-play-quick="${i}"><img src="${escapeHtml(art(track))}" alt=""><span>${escapeHtml(track.name)}</span></button>`).join('');if(starter)starter.innerHTML=renderTracks(tracks.slice(0,10),'popular songs','carousel');}).catch(()=>toast('Music is unavailable right now.'));return;}
@@ -174,7 +201,10 @@
     if(event.target.id==='saveApi'){const value=$('#apiInput').value.trim();try{const url=new URL(value);if(!['https:','http:'].includes(url.protocol))throw new Error();state.api=url.href.endsWith('/')?url.href:`${url.href}/`;localStorage.setItem('azmusic.api',state.api);toast('Music service address saved');setPage('home');}catch{toast('Enter a valid HTTP or HTTPS address');}return;}
     if(event.target.id==='profileBtn'){setPage('settings');return;}
   });
-  $('#playBtn').addEventListener('click',()=>{if(audio.paused)audio.play().catch(()=>toast('Playback could not start.'));else audio.pause();});
+  document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('.track-row')){event.preventDefault();event.target.click();}});
+  document.addEventListener('submit',async event=>{if(event.target.id!=='activationForm')return;event.preventDefault();const email=$('#activationEmail').value.trim().toLowerCase();state.activationBusy=true;renderActivation('Checking access…');try{let record;if(state.activationTab==='register')record=await activationRequest('activation/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,deviceId:installationId})});else{const url=new URL('activation/status',ACTIVATION_API);url.searchParams.set('email',email);url.searchParams.set('deviceId',installationId);record=await activationRequest(url);if(record.status==='NOT_ACTIVATED'){state.activation={email:'',status:'NOT_ACTIVATED'};save('activation',state.activation);throw new Error('This email is not registered. Use Register to request access.');}}if(record.status==='ACTIVE')setPage('home');else renderActivation();}catch(error){renderActivation(error.message||'Could not contact activation service.');}finally{state.activationBusy=false;}});
+  document.addEventListener('change',event=>{if(event.target.id==='experienceMode'){state.experience=event.target.value;save('experience',state.experience);renderPage();}if(event.target.id==='themeMode'){state.theme=event.target.value;save('theme',state.theme);renderPage();}});
+  $('#playBtn').addEventListener('click',async()=>{if(audio.paused){if(!state.radio&&!await verifyActivation()){setPage('activation');return;}audio.play().catch(()=>toast('Playback could not start.'));}else audio.pause();});
   $('#nextBtn').addEventListener('click',next);$('#prevBtn').addEventListener('click',previous);
   $('#playerFav').addEventListener('click',()=>{if(state.active&&!state.radio)toggleLike(state.active);});
   $('#seek').addEventListener('input',event=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(event.target.value)/100;});
@@ -192,5 +222,7 @@
   installButton.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;installButton.hidden=true;});
   window.addEventListener('hashchange',()=>{const route=location.hash.slice(1);if(route&&route!==state.page){state.page=route;renderPage();}});
   if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  if(!state.activation.email&&state.page!=='radio')state.page='activation';
   renderPage();
+  if(state.activation.email&&state.page!=='radio')verifyActivation(true).then(ok=>{if(!ok)setPage('activation');});
 })();

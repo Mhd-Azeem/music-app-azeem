@@ -8,6 +8,19 @@ let usageSchemaReadyPromise;
 
 export default {
   async fetch(request, env) {
+    const response = await handleRequest(request, env);
+    const origin = request.headers.get('Origin');
+    if (origin !== 'https://mhd-azeem.github.io') return response;
+    const headers = new Headers(response.headers);
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Vary', 'Origin');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type');
+    return new Response(response.body, { status: response.status, headers });
+  }
+};
+
+async function handleRequest(request, env) {
     try {
       const url = new URL(request.url);
       await ensureDeviceBindingSchema(env);
@@ -49,8 +62,7 @@ export default {
       console.error("Activation request failed");
       return json({ error: 'Server unavailable' }, 500);
     }
-  }
-};
+}
 
 async function requestActivation(request, env) {
   const body = await readJson(request);
