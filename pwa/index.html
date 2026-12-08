@@ -36,7 +36,7 @@
           <button id="profileBtn" class="profile-chip" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19.4 13.5 1.4 1.1-1.4 2.4-1.7-.7a7.7 7.7 0 0 1-1.4.8l-.3 1.9h-2.8l-.3-1.9a7.7 7.7 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a6.8 6.8 0 0 1 0-1.6l-1.4-1.1 1.4-2.4 1.7.7a7.7 7.7 0 0 1 1.4-.8l.3-1.9h2.8l.3 1.9a7.7 7.7 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a6.8 6.8 0 0 1 0 1.6ZM14.6 12.7a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></svg></button>
         </div>
       </header>
-      <section id="page" class="page" aria-live="polite"></section>
+      <section id="page" class="page" aria-live="polite"><div class="app-loading"><span class="app-loading-mark" aria-hidden="true"></span><strong>Loading AZ Music</strong><small>Starting your music library…</small></div></section>
       <div class="player-spacer"></div>
     </main>
 
@@ -59,6 +59,14 @@
     <audio id="audio" preload="metadata"></audio>
     <div id="toast" class="toast" role="status"></div>
   </div>
+  <script>
+    window.addEventListener('error', event => {
+      const failedAppScript = event.target instanceof HTMLScriptElement && event.target.src.includes('/app.js');
+      if (event.target !== window && !failedAppScript) return;
+      const page = document.querySelector('#page');
+      if (page && page.querySelector('.app-loading')) page.innerHTML = '<div class="empty-state error-text"><strong>AZ Music could not start</strong>Refresh this page to retry.</div>';
+    }, true);
+  </script>
   <script src="app.js" defer></script>
 </body>
 </html>
