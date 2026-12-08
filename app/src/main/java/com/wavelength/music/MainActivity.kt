@@ -476,7 +476,7 @@ class MainActivity : ComponentActivity() {
     private fun downloadAndInstall(info: UpdateInfo) {
         if (updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != -1L) return
         val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val fileName = "AzMusic-update-${info.buildNumber}.apk"
+        val fileName = "AzMusic-update-${info.buildNumber}-${System.currentTimeMillis()}.apk"
         val request = DownloadManager.Request(Uri.parse(info.apkUrl))
             .setTitle("AzMusic update")
             .setDescription("Downloading build ${info.buildNumber}")
@@ -504,7 +504,7 @@ class MainActivity : ComponentActivity() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
                 if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-                tryLaunchDownloadedUpdate(downloadId)
+                watchDownloadAndLaunchInstaller(downloadId)
             }
         }
         ContextCompat.registerReceiver(
@@ -530,32 +530,44 @@ class MainActivity : ComponentActivity() {
     private fun watchDownloadAndLaunchInstaller(downloadId: Long) {
         if (updateWatcher?.isActive == true) return
         updateWatcher = lifecycleScope.launch {
-            // Stay lightweight: DownloadManager status changes are slow compared with UI frames.
-            while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
-                if (tryLaunchDownloadedUpdate(downloadId)) return@launch
-                delay(500L)
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
+                    if (tryLaunchDownloadedUpdate(downloadId)) break
+                    delay(750L)
+                }
             }
         }
     }
 
-    private fun tryLaunchDownloadedUpdate(downloadId: Long): Boolean {
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !canInstallPackages()) return false
-        if (updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != downloadId) return false
+    private suspend fun tryLaunchDownloadedUpdate(downloadId: Long): Boolean {
+        if (!canInstallPackages()) return false
         val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val query = DownloadManager.Query().setFilterById(downloadId)
-        val status = downloadManager.query(query)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            else null
+        val (status, uri) = withContext(Dispatchers.IO) {
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            val status = downloadManager.query(query)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                else null
+            }
+            val uri = when (status) {
+                DownloadManager.STATUS_SUCCESSFUL -> downloadManager.getUriForDownloadedFile(downloadId)
+                DownloadManager.STATUS_FAILED -> {
+                    downloadManager.remove(downloadId)
+                    null
+                }
+                else -> null
+            }
+            status to uri
         }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+            updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != downloadId
+        ) return false
+
         when (status) {
             DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> return false
-            DownloadManager.STATUS_SUCCESSFUL -> {
-                val uri = downloadManager.getUriForDownloadedFile(downloadId)
-                if (uri != null) {
-                    finishUpdateDownload()
-                    launchPackageInstaller(uri)
-                    return true
-                }
+            DownloadManager.STATUS_SUCCESSFUL -> if (uri != null) {
+                finishUpdateDownload()
+                launchPackageInstaller(uri)
+                return true
             }
         }
         finishUpdateDownload()
