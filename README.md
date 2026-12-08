@@ -116,3 +116,10 @@ instance so their state always stays in sync.
 
 _Add screenshots here once you've run the app — e.g. `docs/screenshots/home.png`,
 `now_playing.png`, `library.png`._
+
+## AZ Music PWA
+
+An installable browser edition is in [`pwa/`](pwa/). It provides catalog search and streaming,
+Sri Lankan radio, local favorites and playlists, browser Media Session controls, and a Replay
+poster recap based on listening in that browser. See [`pwa/README.md`](pwa/README.md) for hosting
+and browser capability notes. The PWA keeps its data separate from Android.
