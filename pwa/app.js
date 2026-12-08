@@ -190,7 +190,6 @@
     document.querySelectorAll('[data-page]').forEach(button=>button.classList.toggle('active',button.dataset.page===state.page));
   }
   let renderedPlayerTrackKey='';
-  let renderedPlayerTrackKey='';
   function updatePlayer() {
     const track=state.active;
     if(!track)return;
