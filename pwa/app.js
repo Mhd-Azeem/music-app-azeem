@@ -26,6 +26,7 @@
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const formatTime = seconds => { if (!Number.isFinite(seconds)) return '0:00'; const n=Math.max(0,Math.floor(seconds)); return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`; };
   const art = track => track?.albumArtUrl || track?.image || '';
+  const decodeText = value => { const node=document.createElement('textarea'); node.innerHTML=String(value??''); return node.value; };
   const isLiked = id => state.favorites.some(t => t.id === id);
   const toast = message => { const node=$('#toast'); node.textContent=message; node.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>node.classList.remove('show'),2200); };
   const apiUrl = (path, params={}) => { const url=new URL(path, state.api.endsWith('/') ? state.api : `${state.api}/`); Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v)); return url; };
@@ -40,7 +41,7 @@
     const primary=song.artists?.primary || song.artists?.all || [];
     const bestImage=images.find(x=>/500|high/i.test(x.quality||'')) || images.at(-1) || images[0];
     const stream=downloads.find(x=>/320|high/i.test(x.quality||'')) || downloads.at(-1) || downloads[0];
-    return { id:String(song.id), name:song.name||'Unknown song', artistName:primary.map(a=>a.name).filter(Boolean).join(', ')||'Unknown artist', albumName:song.album?.name||'', albumArtUrl:bestImage?.url||bestImage?.link||'', audioUrl:stream?.url||stream?.link||'', durationSeconds:Number(song.duration)||0, language:song.language||'' };
+    return { id:String(song.id), name:decodeText(song.name)||'Unknown song', artistName:primary.map(a=>decodeText(a.name)).filter(Boolean).join(', ')||'Unknown artist', albumName:decodeText(song.album?.name)||'', albumArtUrl:bestImage?.url||bestImage?.link||'', audioUrl:stream?.url||stream?.link||'', durationSeconds:Number(song.duration)||0, language:decodeText(song.language)||'' };
   }
   function trackCard(track, index) {
     const safe=escapeHtml(JSON.stringify(track).replace(/</g,'\\u003c'));
