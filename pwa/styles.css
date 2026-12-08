@@ -58,3 +58,10 @@
 .app-loading-mark{width:30px;height:30px;border:3px solid rgba(25,181,254,.18);border-top-color:var(--lime);border-radius:50%;animation:az-pwa-spin .8s linear infinite}
 @keyframes az-pwa-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.app-loading-mark{animation:none}}
+
+/* Visible feedback for network and playback work */
+.inline-spinner{display:inline-block;width:16px;height:16px;margin-right:7px;vertical-align:-3px;border:2px solid rgba(25,181,254,.25);border-top-color:var(--lime);border-radius:50%;animation:az-pwa-spin .7s linear infinite}
+.activation-message:has(.inline-spinner){color:var(--lime);min-height:24px}
+.music-card[role=button]{cursor:pointer;touch-action:manipulation}
+.music-card[role=button]:focus-visible,.track-row:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.inline-spinner{animation:none}}
