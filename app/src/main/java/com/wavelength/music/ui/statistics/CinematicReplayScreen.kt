@@ -14,6 +14,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -25,6 +28,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -513,7 +517,8 @@ private fun ReplayStoryScreen(
             }
             Box(Modifier.weight(1f).fillMaxWidth().then(gesture)) {
                 key(position) {
-                    ReplayStoryBody(story, position, reduced, elapsed / StoryMs.toFloat(), volumePulse)
+                    ReplayStoryBody(story, position, reduced, { elapsed / StoryMs.toFloat() }, { volumePulse },
+                        experience.music?.takeIf { position == stories.lastIndex })
                 }
             }
             if (experience.music != null && position == 10 && experience.music.rankings.songs.isNotEmpty()) {
@@ -548,8 +553,7 @@ private fun ReplayStoryScreen(
 }
 
 @Composable
-private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, progress: Float, audioPulse: Float) {
-    val context = LocalContext.current
+private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, progress: () -> Float, audioPulse: () -> Float, finale: ReplaySnapshot?) {
     var arrived by remember(reduced) { mutableStateOf(reduced) }
     val reveal by animateFloatAsState(if (arrived) 1f else 0f, tween(if (reduced) 0 else 420), label = "Story entrance")
     LaunchedEffect(Unit) { arrived = true }
@@ -560,9 +564,10 @@ private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, pr
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(background))) {
         Canvas(Modifier.fillMaxSize()) {
-            val drift = if (reduced) 0f else progress * 48f
-            val pulse = if (reduced) 0f else if (audioPulse > 0f) audioPulse * 28f
-                else kotlin.math.sin(progress * kotlin.math.PI * 8).toFloat() * 6f
+            val drift = if (reduced) 0f else progress() * 48f
+            val pulse = if (reduced) 0f else audioPulse().let { level ->
+                if (level > 0f) level * 28f else kotlin.math.sin(progress() * kotlin.math.PI * 8).toFloat() * 6f
+            }
             val origin = Offset(size.width - drift, size.height * (0.16f + (index % 4) * 0.14f))
             when (index) {
                 2, 3, 7 -> repeat(6) { layer ->
@@ -592,19 +597,35 @@ private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, pr
             }
         }, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Image(painterResource(R.drawable.ic_launcher_monogram_az), null, Modifier.size(34.dp))
-                    Text(story.title, color = ReplayLime, style = MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    Image(painterResource(R.drawable.ic_launcher_monogram_az), null, Modifier.size(44.dp))
+                    Text("AZ Music", color = ReplayLime, style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black)
                 }
             }
             item {
-                val text = if (!reduced && reveal < 1f && story.countUpMs != null) {
-                    val amount = (story.countUpMs * reveal).toLong()
-                    if (amount < 1000) "0 sec" else replayDuration(amount)
-                } else story.headline
-                Text(text, color = Color.White, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
+                ReplayPosterTile {
+                    Text(story.title, color = ReplayLime, style = MaterialTheme.typography.titleMedium)
+                    val headline = if (index == 1 && story.countUpMs != null) {
+                        val duration = if (reduced) story.countUpMs else (story.countUpMs * reveal).toLong()
+                        "${java.text.NumberFormat.getIntegerInstance().format(duration / 60_000)} min"
+                    } else story.headline
+                    Text(headline, color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black)
+                    if (finale == null) {
+                        Text(story.detail, color = Color(0xFFCCD9D0), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
-            item { Text(story.detail, color = Color.White, style = MaterialTheme.typography.bodyLarge) }
+            if (finale != null) item {
+                val duration = finale.durationMs
+                val minutes = duration?.let { java.text.NumberFormat.getIntegerInstance().format(it / 60_000) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ReplayPosterMetric("Minutes listened", minutes ?: "Unavailable", Modifier.weight(1f))
+                    ReplayPosterMetric("Recorded plays", finale.rankings.plays.toString(), Modifier.weight(1f))
+                }
+            }
             if (index == 6 && story.lines.size == 24) item {
                 Canvas(Modifier.fillMaxWidth().height(180.dp)) {
                     val radius = minOf(size.width, size.height) * 0.4f
@@ -619,31 +640,82 @@ private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, pr
                 }
             }
             if (story.art.isNotBlank()) item {
-                val request = remember(story.art) {
-                    ImageRequest.Builder(context).data(story.art).size(640).networkCachePolicy(CachePolicy.DISABLED).build()
+                ReplayPosterTile {
+                    ReplayPosterArtwork(story.art, story.headline, false, Modifier.fillMaxWidth().height(220.dp))
                 }
-                AsyncImage(request, null, Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.Fit)
             }
-            items(story.lines) { line ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (line.art.isNotBlank()) {
-                        val request = remember(line.art) {
-                            ImageRequest.Builder(context).data(line.art).size(112).networkCachePolicy(CachePolicy.DISABLED).build()
+            if (index == 2 || index == 3 || index == 10 || finale != null) {
+                items(story.lines.chunked(2)) { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { line ->
+                            val isArtist = index == 3 || (finale != null && line.label.startsWith("Artist "))
+                            ReplayPosterTile(Modifier.weight(1f)) {
+                                val isRanking = finale == null || line.label.startsWith("Song ") || isArtist
+                                if (isRanking) {
+                                    val name = if (finale != null) line.value else line.label.substringAfter(". ")
+                                    ReplayPosterArtwork(line.art, name, isArtist,
+                                        if (isArtist) Modifier.size(80.dp) else Modifier.fillMaxWidth().aspectRatio(1f))
+                                }
+                                Text(line.label, color = Color.White, style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold)
+                                Text(line.value, color = ReplayLime, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
-                        AsyncImage(request, null, Modifier.size(46.dp).background(Color(0xFF374635)),
-                            error = painterResource(R.drawable.ic_launcher_monogram_az), contentScale = ContentScale.Crop)
-                    } else if (index in listOf(2, 3, 10)) {
-                        Box(Modifier.size(46.dp).background(Color(0xFF374635)), contentAlignment = Alignment.Center) {
-                            Text(line.label.substringAfter(". ").trim().take(2).uppercase(), color = ReplayLime)
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                items(story.lines) { line ->
+                    ReplayPosterTile {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(line.label, Modifier.weight(1f), color = Color.White)
+                            Text(line.value, Modifier.weight(0.65f, fill = false), color = ReplayLime)
+                        }
+                        line.fraction?.let { fraction ->
+                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                         }
                     }
-                    Text(line.label, Modifier.weight(1f), color = Color.White)
-                    Text(line.value, Modifier.weight(0.55f, fill = false), color = ReplayLime)
-                }
-                line.fraction?.let { fraction ->
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReplayPosterTile(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF20392B), Color(0xFF111F18))))
+            .border(1.dp, ReplayLime.copy(alpha = 0.38f), shape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun ReplayPosterMetric(label: String, value: String, modifier: Modifier) {
+    ReplayPosterTile(modifier) {
+        Text(label, color = ReplayLime, style = MaterialTheme.typography.labelLarge)
+        Text(value, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun ReplayPosterArtwork(url: String, name: String, circular: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val shape = if (circular) CircleShape else RoundedCornerShape(13.dp)
+    val fallback = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("")
+    Box(modifier.clip(shape).background(Color(0xFF304B38)), contentAlignment = Alignment.Center) {
+        Text(fallback, color = ReplayLime, style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Black)
+        if (url.isNotBlank()) {
+            val request = remember(context, url) {
+                ImageRequest.Builder(context).data(url).networkCachePolicy(CachePolicy.DISABLED).build()
+            }
+            AsyncImage(request, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
     }
 }
