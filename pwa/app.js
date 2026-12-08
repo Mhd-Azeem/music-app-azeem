@@ -26,7 +26,7 @@
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const formatTime = seconds => { if (!Number.isFinite(seconds)) return '0:00'; const n=Math.max(0,Math.floor(seconds)); return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`; };
   const art = track => track?.albumArtUrl || track?.image || '';
-  const decodeText = value => { const node=document.createElement('textarea'); node.innerHTML=String(value??''); return node.value; };
+  const decodeText = value => { const node=document.createElement('textarea'); let text=String(value??''); for(let i=0;i<3;i++){node.innerHTML=text;const decoded=node.value;if(decoded===text)break;text=decoded;} return text; };
   const isLiked = id => state.favorites.some(t => t.id === id);
   const toast = message => { const node=$('#toast'); node.textContent=message; node.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>node.classList.remove('show'),2200); };
   const apiUrl = (path, params={}) => { const url=new URL(path, state.api.endsWith('/') ? state.api : `${state.api}/`); Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v)); return url; };
