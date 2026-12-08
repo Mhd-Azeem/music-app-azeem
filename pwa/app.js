@@ -18,7 +18,7 @@
     page: location.hash.slice(1) || 'home',
     api: localStorage.getItem('azmusic.api') || DEFAULT_API,
     favorites: read('favorites', []), recent: read('recent', []), playlists: read('playlists', []),
-    plays: read('plays', {}), listenMs: read('listenMs', 0), queue: [], index: -1, active: null, radio: false,
+    plays: read('plays', {}), listenMs: read('listenMs', 0), queue: [], index: -1, active: null, radio: false, shuffle:false, repeat:0,
     searchTimer: 0, searchSeq: 0
   };
   const $ = s => document.querySelector(s);
@@ -94,7 +94,7 @@
   function renderLibrary(tab='Favorites') {
     const tabs=['Favorites','Recently Played','Playlists'];
     const content=tab==='Favorites'?renderTracks(state.favorites,'favorites'):tab==='Recently Played'?renderTracks(state.recent,'recent plays'):`<div class="section-head"><div><h2>Your playlists</h2><p>Saved on this device</p></div><button class="primary-btn" id="createPlaylist">＋ New playlist</button></div>${state.playlists.length?state.playlists.map((list,i)=>`<button class="history-row playlist-row" data-playlist="${i}"><span class="station-emblem">♫</span><div><strong>${escapeHtml(list.name)}</strong><small>${list.tracks.length} songs</small></div><span>›</span></button>`).join(''):'<div class="empty-state"><strong>No playlists yet</strong>Create one and save your favorite songs.</div>'}`;
-    page.innerHTML=`${header('Your Library','Your collections and recent listening.') }<div class="tabs">${tabs.map(name=>`<button class="tab-btn ${name===tab?'active':''}" data-library-tab="${name}">${name}</button>`).join('')}</div>${content}`;
+    page.innerHTML=`${header('Library','Your collections and recent listening.') }<div class="tabs">${tabs.map(name=>`<button class="tab-btn ${name===tab?'active':''}" data-library-tab="${name}">${name}</button>`).join('')}</div>${content}`;
   }
   function renderRadio() {
     page.innerHTML=`<div class="radio-toolbar"><button class="icon-btn" data-page="home" aria-label="Back">‹</button><strong>AzRadioFM</strong></div>${header('Stations','Choose a station and listen live.')}<div class="tabs"><button class="tab-btn active" data-radio-filter="All">Sri Lanka</button><button class="tab-btn" data-radio-filter="Tamil">Tamil</button><button class="tab-btn" data-radio-filter="Sinhala">Sinhala</button><button class="tab-btn" data-radio-filter="English">English</button></div><div id="stationGrid" class="station-grid">${stations.map((s,i)=>`<article class="station-card" data-language="${s.details.split(' · ')[0]}"><div class="station-emblem">◉</div><strong>${escapeHtml(s.name)}</strong><small>${escapeHtml(s.details)}</small><button class="primary-btn" data-radio="${i}">▶ Listen live</button></article>`).join('')}</div><p class="footer-note">Live streams are supplied by station providers. Availability may vary by region and network.</p>`;
@@ -119,14 +119,23 @@
   function renderSettings() {
     page.innerHTML=`${header('Settings','Set the music catalog endpoint used by this PWA.')}<div class="settings-card"><strong>Music service</strong><p class="subhead">The PWA uses the same JioSaavn API service as AZ Music. A custom endpoint must allow browser CORS requests.</p><label for="apiInput">JioSaavn API base URL</label><input id="apiInput" value="${escapeHtml(state.api)}" spellcheck="false"><button id="saveApi" class="primary-btn" style="margin-top:15px">Save address</button><p class="footer-note">Your favorites, playlists, and playback recap are stored only in this browser. Use Settings → Clear site data in your browser to delete them.</p></div>`;
   }
+  function renderNowPlaying() {
+    const track=state.active;
+    if(!track){page.innerHTML=`<div class="now-toolbar"><button class="icon-btn" data-page="home" aria-label="Close">⌄</button><strong>Now Playing</strong></div><div class="empty-state"><strong>Nothing is playing</strong>Choose a song from Home or Search first.</div>`;return;}
+    page.innerHTML=`<div class="now-toolbar"><button class="icon-btn" id="collapseNow" aria-label="Collapse player">⌄</button><strong>Now Playing</strong><button class="icon-btn" data-page="library" aria-label="Open library">⋮</button></div><div class="now-content"><img class="now-art" src="${escapeHtml(art(track)||'icons/icon.svg')}" alt="${escapeHtml(track.name)} album art"><div class="now-track-info"><div><strong>${escapeHtml(track.name)}</strong><small>${escapeHtml(track.artistName)}</small></div><button id="npFavorite" class="icon-btn ${isLiked(track.id)?'liked':''}" aria-label="Favorite">${isLiked(track.id)?'♥':'♡'}</button></div><input id="nowSeek" class="now-seek" type="range" min="0" max="100" value="0" aria-label="Seek song"><div class="now-times"><span id="nowElapsed">0:00</span><span id="nowDuration">${formatTime(audio.duration||track.durationSeconds)}</span></div><div class="now-controls"><button id="npShuffle" class="icon-btn ${state.shuffle?'liked':''}" aria-label="Shuffle">⤨</button><button id="npPrev" aria-label="Previous track">|◀</button><button id="npPlay" class="np-play" aria-label="Play">${audio.paused?'▶':'Ⅱ'}</button><button id="npNext" aria-label="Next track">▶|</button><button id="npRepeat" class="icon-btn ${state.repeat?'liked':''}" aria-label="Repeat">${state.repeat===2?'↻¹':'↻'}</button></div><div class="now-actions"><button>◷<span>Sleep timer</span></button><button>☷<span>Lyrics</span></button><button data-page="library">＋<span>Add to playlist</span></button></div></div>`;
+    updateNowPlaying();
+  }
+  function updateNowPlaying(){const seek=$('#nowSeek');if(!seek)return;seek.value=String(audio.duration?audio.currentTime/audio.duration*100:0);$('#nowElapsed').textContent=formatTime(audio.currentTime);$('#nowDuration').textContent=formatTime(audio.duration||state.active?.durationSeconds);$('#npPlay').textContent=audio.paused?'▶':'Ⅱ';}
   function renderPage() {
     document.body.classList.toggle('radio-mode',state.page==='radio');
-    switch(state.page){case 'search':renderSearch();break;case 'library':renderLibrary();break;case 'radio':renderRadio();break;case 'replay':renderReplay();break;case 'settings':renderSettings();break;default:state.page='home';renderHome();}
+    document.body.classList.toggle('now-playing-mode',state.page==='nowplaying');
+    switch(state.page){case 'search':renderSearch();break;case 'library':renderLibrary();break;case 'radio':renderRadio();break;case 'replay':renderReplay();break;case 'settings':renderSettings();break;case 'nowplaying':renderNowPlaying();break;default:state.page='home';renderHome();}
     document.querySelectorAll('[data-page]').forEach(button=>button.classList.toggle('active',button.dataset.page===state.page));
   }
   function updatePlayer() {
     if(!state.active)return; player.hidden=false; $('#playerArt').src=art(state.active)||'icons/icon.svg'; $('#playerTitle').textContent=state.active.name; $('#playerArtist').textContent=state.active.artistName; $('#playBtn').textContent=audio.paused?'▶':'Ⅱ'; $('#playBtn').setAttribute('aria-label',audio.paused?'Play':'Pause'); $('#playerFav').textContent=isLiked(state.active.id)?'♥':'♡'; $('#playerFav').classList.toggle('liked',isLiked(state.active.id));
     if(Number.isFinite(audio.duration)){ $('#seek').value=String(audio.currentTime/audio.duration*100||0); $('#elapsed').textContent=formatTime(audio.currentTime); $('#duration').textContent=formatTime(audio.duration); }
+    updateNowPlaying();
   }
   function addRecent(track) { state.recent=[track,...state.recent.filter(t=>t.id!==track.id)].slice(0,40); save('recent',state.recent); }
   function playTrack(track, queue=[track], index=0) {
@@ -134,7 +143,7 @@
     state.radio=false;state.queue=queue;state.index=index;state.active=track;audio.src=track.audioUrl;audio.play().then(()=>{addRecent(track);state.plays[track.id]??={track,count:0};state.plays[track.id].track=track;state.plays[track.id].count++;save('plays',state.plays);updatePlayer();}).catch(()=>toast('Playback could not start. Tap play to try again.'));updatePlayer();
     if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:track.name,artist:track.artistName,album:track.albumName||'AZ Music',artwork:art(track)?[{src:art(track),sizes:'512x512'}]:[]});navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());navigator.mediaSession.setActionHandler('previoustrack',previous);navigator.mediaSession.setActionHandler('nexttrack',next);}
   }
-  function next(){if(!state.queue.length)return;const idx=(state.index+1)%state.queue.length;playTrack(state.queue[idx],state.queue,idx);}
+  function next(){if(!state.queue.length)return;if(state.repeat===2){audio.currentTime=0;audio.play().catch(()=>{});return;}const idx=state.shuffle?Math.floor(Math.random()*state.queue.length):(state.index+1)%state.queue.length;playTrack(state.queue[idx],state.queue,idx);}
   function previous(){if(audio.currentTime>3){audio.currentTime=0;return;}if(!state.queue.length)return;const idx=(state.index-1+state.queue.length)%state.queue.length;playTrack(state.queue[idx],state.queue,idx);}
   function playRadio(station){state.radio=true;state.active={id:station.id,name:station.name,artistName:station.details,albumArtUrl:'icons/icon.svg'};state.queue=[state.active];state.index=0;audio.src=station.stream;audio.play().then(()=>toast(`Now playing ${station.name}`)).catch(()=>toast('This station stream is not available right now.'));updatePlayer();if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:station.name,artist:station.details,album:'AZ Music Radio',artwork:[{src:new URL('icons/icon.svg',location.href).href}]});}
   function toggleLike(track) { if(isLiked(track.id))state.favorites=state.favorites.filter(t=>t.id!==track.id);else state.favorites.unshift(track);save('favorites',state.favorites);renderPage();updatePlayer();toast(isLiked(track.id)?'Added to favorites':'Removed from favorites'); }
@@ -144,6 +153,14 @@
     const goto=event.target.closest('[data-goto]');if(goto){setPage(goto.dataset.goto);return;}
     const play=event.target.closest('[data-play]');if(play){startSelected(play);return;}
     const quick=event.target.closest('[data-play-quick]');if(quick){startSelected(quick);return;}
+    if(event.target.closest('#playerTrack')){setPage('nowplaying');return;}
+    if(event.target.closest('#collapseNow')){setPage('home');return;}
+    if(event.target.closest('#npPlay')){audio.paused?audio.play().catch(()=>{}):audio.pause();return;}
+    if(event.target.closest('#npNext')){next();return;}
+    if(event.target.closest('#npPrev')){previous();return;}
+    if(event.target.closest('#npFavorite')){if(state.active)toggleLike(state.active);return;}
+    if(event.target.closest('#npShuffle')){state.shuffle=!state.shuffle;$('#npShuffle').classList.toggle('liked',state.shuffle);return;}
+    if(event.target.closest('#npRepeat')){state.repeat=(state.repeat+1)%3;$('#npRepeat').classList.toggle('liked',state.repeat>0);$('#npRepeat').textContent=state.repeat===2?'↻¹':'↻';return;}
     const like=event.target.closest('[data-like]');if(like){const data=like.closest('.music-card,.track-row')?.querySelector('[data-track]')?.dataset.track;const track=data?JSON.parse(data):([...state.favorites,...state.recent].find(t=>t.id===like.dataset.like)||state.plays[like.dataset.like]?.track);if(track)toggleLike(track);else toast('Play this song first to save it.');return;}
     const add=event.target.closest('[data-add]');if(add){const card=add.closest('.music-card,.track-row');const track=JSON.parse(card.querySelector('[data-track]').dataset.track);if(!state.playlists.length){const name=prompt('Create a playlist for this song:');if(name?.trim()){state.playlists.push({name:name.trim(),tracks:[track]});save('playlists',state.playlists);toast(`Added to ${name.trim()}`);}return;}const options=state.playlists.map((list,i)=>`${i+1}. ${list.name}`).join('\n');const choice=Number(prompt(`Add to which playlist? Enter its number.\n${options}`));const list=state.playlists[choice-1];if(list){if(!list.tracks.some(t=>t.id===track.id))list.tracks.push(track);save('playlists',state.playlists);toast(`Added to ${list.name}`);}return;}
     const radio=event.target.closest('[data-radio]');if(radio){playRadio(stations[Number(radio.dataset.radio)]);return;}
@@ -160,6 +177,7 @@
   $('#nextBtn').addEventListener('click',next);$('#prevBtn').addEventListener('click',previous);
   $('#playerFav').addEventListener('click',()=>{if(state.active&&!state.radio)toggleLike(state.active);});
   $('#seek').addEventListener('input',event=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(event.target.value)/100;});
+  document.addEventListener('input',event=>{if(event.target.id==='nowSeek'&&Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(event.target.value)/100;});
   audio.addEventListener('timeupdate',updatePlayer);audio.addEventListener('loadedmetadata',updatePlayer);audio.addEventListener('play',updatePlayer);audio.addEventListener('pause',updatePlayer);audio.addEventListener('ended',next);
   let listenStarted=0;
   function flushListening(){if(listenStarted){state.listenMs+=Date.now()-listenStarted;listenStarted=0;save('listenMs',state.listenMs);}}
