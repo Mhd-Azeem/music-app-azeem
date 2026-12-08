@@ -517,7 +517,7 @@ private fun ReplayStoryScreen(
             }
             Box(Modifier.weight(1f).fillMaxWidth().then(gesture)) {
                 key(position) {
-                    ReplayStoryBody(story, position, reduced, elapsed / StoryMs.toFloat(), volumePulse,
+                    ReplayStoryBody(story, position, reduced, { elapsed / StoryMs.toFloat() }, { volumePulse },
                         experience.music?.takeIf { position == stories.lastIndex })
                 }
             }
@@ -553,7 +553,7 @@ private fun ReplayStoryScreen(
 }
 
 @Composable
-private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, progress: Float, audioPulse: Float, finale: ReplaySnapshot?) {
+private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, progress: () -> Float, audioPulse: () -> Float, finale: ReplaySnapshot?) {
     var arrived by remember(reduced) { mutableStateOf(reduced) }
     val reveal by animateFloatAsState(if (arrived) 1f else 0f, tween(if (reduced) 0 else 420), label = "Story entrance")
     LaunchedEffect(Unit) { arrived = true }
@@ -564,9 +564,10 @@ private fun ReplayStoryBody(story: ReplayStory, index: Int, reduced: Boolean, pr
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(background))) {
         Canvas(Modifier.fillMaxSize()) {
-            val drift = if (reduced) 0f else progress * 48f
-            val pulse = if (reduced) 0f else if (audioPulse > 0f) audioPulse * 28f
-                else kotlin.math.sin(progress * kotlin.math.PI * 8).toFloat() * 6f
+            val drift = if (reduced) 0f else progress() * 48f
+            val pulse = if (reduced) 0f else audioPulse().let { level ->
+                if (level > 0f) level * 28f else kotlin.math.sin(progress() * kotlin.math.PI * 8).toFloat() * 6f
+            }
             val origin = Offset(size.width - drift, size.height * (0.16f + (index % 4) * 0.14f))
             when (index) {
                 2, 3, 7 -> repeat(6) { layer ->
@@ -712,7 +713,7 @@ private fun ReplayPosterArtwork(url: String, name: String, circular: Boolean, mo
             fontWeight = FontWeight.Black)
         if (url.isNotBlank()) {
             val request = remember(context, url) {
-                ImageRequest.Builder(context).data(url).size(384).networkCachePolicy(CachePolicy.DISABLED).build()
+                ImageRequest.Builder(context).data(url).networkCachePolicy(CachePolicy.DISABLED).build()
             }
             AsyncImage(request, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
