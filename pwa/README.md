@@ -9,7 +9,8 @@ service workers and installation are enabled.
 - Song search and streaming through the same JioSaavn API deployment used by the Android app.
 - Sri Lankan FM streams from the Android radio station catalog.
 - Persistent favorites, recently played songs, playlists, and browser-local listening Replay.
-- Responsive dark AZ Music branding, a persistent mini-player, and browser lock-screen/media
+- Responsive mobile and desktop AZ Music layouts with the Android app’s navy and electric-blue
+  theme, persistent mini-player, and browser lock-screen/media
   controls where the browser supports the Media Session API.
 - Offline app shell caching and install prompts. Music search and streams still need a connection.
 
