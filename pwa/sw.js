@@ -1,4 +1,4 @@
-const CACHE='azmusic-pwa-v11';
+const CACHE='azmusic-pwa-v12';
 const REQUIRED_SHELL=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest'];
 const OPTIONAL_SHELL=['./icons/azmusic-waveform-v6.svg','./icons/azmusic-waveform-192-v6.png','./icons/azmusic-waveform-512-v6.png'];
 
