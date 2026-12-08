@@ -190,6 +190,7 @@
     document.querySelectorAll('[data-page]').forEach(button=>button.classList.toggle('active',button.dataset.page===state.page));
   }
   let renderedPlayerTrackKey='';
+  let renderedPlayerTrackKey='';
   function updatePlayer() {
     const track=state.active;
     if(!track)return;
@@ -212,6 +213,10 @@
     const favoriteLabel=liked?'♥':'♡';
     if(favoriteButton.textContent!==favoriteLabel)favoriteButton.textContent=favoriteLabel;
     if(favoriteButton.classList.contains('liked')!==liked)favoriteButton.classList.toggle('liked',liked);
+    updatePlayerProgress();
+  }
+  function updatePlayerProgress() {
+    if(!state.active)return;
     if(Number.isFinite(audio.duration)){
       $('#seek').value=String(audio.currentTime/audio.duration*100||0);
       $('#elapsed').textContent=formatTime(audio.currentTime);
@@ -284,7 +289,7 @@
   $('#playerFav').addEventListener('click',()=>{if(state.active&&!state.radio)toggleLike(state.active);});
   $('#seek').addEventListener('input',event=>{if(Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(event.target.value)/100;});
   document.addEventListener('input',event=>{if(event.target.id==='nowSeek'&&Number.isFinite(audio.duration))audio.currentTime=audio.duration*Number(event.target.value)/100;if(event.target.dataset.setting==='volume'){const value=Number(event.target.value);audio.volume=value/100;state.settings.volume=value;save('settings',state.settings);$('#volumeValue').textContent=`${value}%`;}});
-  audio.addEventListener('timeupdate',updatePlayer);audio.addEventListener('loadedmetadata',updatePlayer);audio.addEventListener('play',updatePlayer);audio.addEventListener('pause',updatePlayer);audio.addEventListener('ended',()=>{if(state.radio||state.settings.autoPlayNext===false)return;next(true);});
+  audio.addEventListener('timeupdate',updatePlayerProgress);audio.addEventListener('loadedmetadata',updatePlayerProgress);audio.addEventListener('play',updatePlayer);audio.addEventListener('pause',updatePlayer);audio.addEventListener('ended',()=>{if(state.radio||state.settings.autoPlayNext===false)return;next(true);});
   let listenStarted=0;
   function flushListening(){if(listenStarted){state.listenMs+=Date.now()-listenStarted;listenStarted=0;save('listenMs',state.listenMs);}}
   audio.addEventListener('play',()=>{if(!state.radio&&!listenStarted)listenStarted=Date.now();});
