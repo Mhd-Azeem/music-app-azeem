@@ -1,4 +1,5 @@
 name: Deploy UI Preview
+run-name: "Deploy UI Preview ${{ github.run_number }}.${{ github.run_attempt }}"
 
 on:
   push:
