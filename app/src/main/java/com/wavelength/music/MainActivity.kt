@@ -504,7 +504,9 @@ class MainActivity : ComponentActivity() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
                 if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-                watchDownloadAndLaunchInstaller(downloadId)
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    watchDownloadAndLaunchInstaller(downloadId)
+                }
             }
         }
         ContextCompat.registerReceiver(
@@ -515,6 +517,12 @@ class MainActivity : ComponentActivity() {
         )
         updateDownloadReceiver = receiver
         watchDownloadAndLaunchInstaller(downloadId)
+    }
+
+    override fun onPause() {
+        updateWatcher?.cancel()
+        updateWatcher = null
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -530,17 +538,15 @@ class MainActivity : ComponentActivity() {
     private fun watchDownloadAndLaunchInstaller(downloadId: Long) {
         if (updateWatcher?.isActive == true) return
         updateWatcher = lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
-                    if (tryLaunchDownloadedUpdate(downloadId)) break
-                    delay(750L)
-                }
+            while (!isFinishing && updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) == downloadId) {
+                if (tryLaunchDownloadedUpdate(downloadId)) break
+                delay(750L)
             }
         }
     }
 
     private suspend fun tryLaunchDownloadedUpdate(downloadId: Long): Boolean {
-        if (!canInstallPackages()) return false
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !canInstallPackages()) return false
         val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val (status, uri) = withContext(Dispatchers.IO) {
             val query = DownloadManager.Query().setFilterById(downloadId)
