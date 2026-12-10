@@ -3,6 +3,6 @@
     <base-config cleartextTrafficPermitted="false" />
     <!-- SLBC serves Yaal FM over HTTP on this host. -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain>220.247.227.6</domain>
+        <domain includeSubdomains="false">220.247.227.6</domain>
     </domain-config>
 </network-security-config>
