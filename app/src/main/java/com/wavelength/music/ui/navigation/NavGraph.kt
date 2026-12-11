@@ -262,9 +262,6 @@ fun WavelengthNavHost(
                         },
                         onSettingsClick = { navController.navigate(Screen.Settings.route) },
                         onStatisticsClick = { navController.navigate(Screen.Statistics.route) },
-                        updateStatus = updateStatus,
-                        checkingForUpdate = checkingForUpdate,
-                        onCheckForUpdate = onCheckForUpdate,
                         onPlaylistClick = { id ->
                             navController.navigate(Screen.PlaylistDetail.createRoute(id))
                         },
@@ -389,6 +386,9 @@ composable(
                 }
                 composable(Screen.Settings.route) {
                     SettingsScreen(
+                        updateStatus = updateStatus,
+                        checkingForUpdate = checkingForUpdate,
+                        onCheckForUpdate = onCheckForUpdate,
                         onBack = { navController.popBackStack() },
                         onStatisticsClick = { navController.navigate(Screen.Statistics.route) },
                         onEmailActivationClick = { navController.navigate(Screen.Activation.route) }
