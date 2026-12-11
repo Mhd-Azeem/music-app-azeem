@@ -142,6 +142,9 @@ class MainActivity : ComponentActivity() {
                     null
                 }
             }
+            val updateScope = androidx.compose.runtime.rememberCoroutineScope()
+            var manualStatus by remember { mutableStateOf<String?>(null) }
+            var checkingForUpdate by remember { mutableStateOf(false) }
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
             var dismissedBuild by remember(updateRetryCount) { mutableStateOf<Long?>(null) }
             var showSplash by remember { mutableStateOf(savedInstanceState == null && settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL) }
@@ -305,7 +308,35 @@ class MainActivity : ComponentActivity() {
                             }
                             VisualThemeMode.AMOLED, VisualThemeMode.SOLID -> Unit
                         }
-                        WavelengthNavHost()
+                        WavelengthNavHost(
+                            updateStatus = manualStatus,
+                            checkingForUpdate = checkingForUpdate,
+                            onCheckForUpdate = {
+                                if (!checkingForUpdate) {
+                                    checkingForUpdate = true
+                                    manualStatus = "Checking…"
+                                    updateScope.launch {
+                                        try {
+                                            if (updaterPrefs.getLong(KEY_PENDING_DOWNLOAD_ID, -1L) != -1L) {
+                                                manualStatus = "An update download is already active."
+                                                return@launch
+                                            }
+                                            val latest = checkForUpdate(force = true)
+                                            updateInfo = latest
+                                            dismissedBuild = null
+                                            manualStatus = latest?.let { "Latest build: ${it.buildNumber}" }
+                                                ?: "You are on the latest available build."
+                                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                            throw cancel
+                                        } catch (_: Exception) {
+                                            manualStatus = "Couldn't check for updates. Try again."
+                                        } finally {
+                                            checkingForUpdate = false
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
 
@@ -397,10 +428,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
+    private suspend fun checkForUpdate(force: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val age = now - updaterPrefs.getLong("last_release_check", 0L)
-        if (age in 0 until UPDATE_CHECK_INTERVAL_MS) {
+        if (!force && age in 0 until UPDATE_CHECK_INTERVAL_MS) {
             val cachedBuild = updaterPrefs.getLong("cached_release_build", -1L)
             val cachedUrl = updaterPrefs.getString("cached_release_url", null)
             return@withContext if (cachedBuild > BuildConfig.VERSION_CODE && cachedUrl != null) {
@@ -416,7 +447,7 @@ class MainActivity : ComponentActivity() {
                 .build()
 
             updaterClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
+                check(response.isSuccessful) { "Release lookup failed" }
                 val json = JSONObject(response.body?.string().orEmpty())
                 val releaseBody = json.optString("body")
                 val buildNumber = Regex("Build number:\\s*(\\d+)")
@@ -424,7 +455,7 @@ class MainActivity : ComponentActivity() {
                     ?.groupValues
                     ?.getOrNull(1)
                     ?.toLongOrNull()
-                    ?: return@use null
+                    ?: error("Release metadata incomplete")
 
                 if (buildNumber <= BuildConfig.VERSION_CODE.toLong()) {
                     updaterPrefs.edit().putLong("last_release_check", now)
@@ -432,7 +463,7 @@ class MainActivity : ComponentActivity() {
                     return@use null
                 }
 
-                val assets = json.optJSONArray("assets") ?: return@use null
+                val assets = json.optJSONArray("assets") ?: error("Release metadata incomplete")
                 var apkUrl: String? = null
                 for (index in 0 until assets.length()) {
                     val asset = assets.optJSONObject(index) ?: continue
@@ -445,12 +476,15 @@ class MainActivity : ComponentActivity() {
 
                 val url = apkUrl?.takeIf {
                     it == "https://github.com/Mhd-Azeem/music-app-azeem/releases/download/latest/AzMusic.apk"
-                } ?: return@use null
+                } ?: error("Release metadata incomplete")
                 updaterPrefs.edit().putLong("last_release_check", now)
                     .putLong("cached_release_build", buildNumber).putString("cached_release_url", url).apply()
                 UpdateInfo(buildNumber = buildNumber, apkUrl = url)
             }
-        }.getOrNull()
+        }.getOrElse { failure ->
+            if (force || failure is kotlinx.coroutines.CancellationException) throw failure
+            null
+        }
     }
 
     private fun canInstallPackages(): Boolean {

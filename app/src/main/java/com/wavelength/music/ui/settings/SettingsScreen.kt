@@ -110,9 +110,32 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onStatisticsClick: () -> Unit = {},
     onEmailActivationClick: () -> Unit = {},
+    updateStatus: String? = null,
+    checkingForUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {},
     viewModel: AppSettingsViewModel = hiltViewModel(),
     equalizerViewModel: EqualizerViewModel = hiltViewModel()
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val start = android.os.SystemClock.elapsedRealtime()
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        android.util.Log.i("AzMusicPerformance", "Settings initial frame: " +
+            (android.os.SystemClock.elapsedRealtime() - start) + " ms")
+    }
+    val settingsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(settingsListState.isScrollInProgress) {
+        if (settingsListState.isScrollInProgress) {
+            var previous = androidx.compose.runtime.withFrameNanos { it }
+            repeat(60) {
+                val next = androidx.compose.runtime.withFrameNanos { it }
+                if (next - previous > 32_000_000L) {
+                    android.util.Log.d("AzMusicPerformance", "Settings scroll frame: " + (next - previous) / 1_000_000L + " ms")
+                }
+                previous = next
+            }
+        }
+    }
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val downloadsSummary by viewModel.downloadsSummary.collectAsStateWithLifecycle()
     val usageState by viewModel.usageState.collectAsStateWithLifecycle()
@@ -376,7 +399,19 @@ fun SettingsScreen(
             )
         }
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxWidth().padding(padding)) {
+        LazyColumn(state = settingsListState, modifier = Modifier.fillMaxWidth().padding(padding)) {
+            item {
+                SettingsSection(title = "App updates") {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Installed: " + com.wavelength.music.BuildConfig.VERSION_NAME +
+                            " (build " + com.wavelength.music.BuildConfig.VERSION_CODE + ")")
+                        updateStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        TextButton(enabled = !checkingForUpdate, onClick = onCheckForUpdate) {
+                            Text(if (checkingForUpdate) "Checking…" else "Check for updates")
+                        }
+                    }
+                }
+            }
             item { SystemModeSection(settings.experienceMode, viewModel::setExperienceMode) }
             if (settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.MINIMAL) item {
                 SettingsSection(title = "Player behavior") {

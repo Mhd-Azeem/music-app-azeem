@@ -127,6 +127,8 @@ internal fun RadioScreen(
     val refreshState = rememberPullToRefreshState()
     val refreshScope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var dataSaver by remember { mutableStateOf(RadioStreamDirectory.dataSaver(context)) }
+    androidx.compose.runtime.LaunchedEffect(context) { RadioStreamDirectory.refresh(context) }
     var country by rememberSaveable { mutableStateOf("All") }
     val search = query.trim()
     val matching = remember(search, country) {
@@ -185,6 +187,10 @@ internal fun RadioScreen(
     }
     val startStation: (Station) -> Unit = start@{ station ->
         val player = controller ?: return@start
+        player.stop()
+        current = station
+        status = "Connecting…"
+        stopAvailable = true
         onStartRadio()
         player.setMediaItem(MediaItem.Builder().setMediaId(station.id).build())
         player.prepare()
@@ -244,7 +250,7 @@ internal fun RadioScreen(
                 supportingContent = { Text(status) },
                 trailingContent = {
                     TextButton(onClick = { togglePlayback(station) }) {
-                        Text(if (stopAvailable) "Stop" else "Play")
+                        Text(if (stopAvailable) "Stop" else if (status == "Stream unavailable") "Retry" else "Play")
                     }
                 }
             )
@@ -264,6 +270,16 @@ internal fun RadioScreen(
                     androidx.compose.material3.FilterChip(selected = country == option, onClick = { country = option }, label = { Text(option, maxLines = 1) }, modifier = Modifier.weight(1f))
                 }
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Radio data saver")
+                    Text("Up to 43 MB/hour on supported low-bitrate streams", style = MaterialTheme.typography.bodySmall)
+                }
+                androidx.compose.material3.Switch(checked = dataSaver, onCheckedChange = {
+                    dataSaver = it
+                    RadioStreamDirectory.setDataSaver(context, it)
+                })
+            }
             PullToRefreshBox(
                 isRefreshing = refreshing,
                 state = refreshState,
@@ -272,6 +288,9 @@ internal fun RadioScreen(
                         refreshing = true
                         refreshScope.launch {
                             try {
+                                if (!RadioStreamDirectory.refresh(context, force = true)) {
+                                    Toast.makeText(context, "Using saved station links.", Toast.LENGTH_SHORT).show()
+                                }
                                 val saved = withContext(Dispatchers.IO) {
                                     prefs.getStringSet("favorites", emptySet()).orEmpty().toSet() to
                                         prefs.getString("recents", "").orEmpty().split(',').filter { it.isNotEmpty() }
@@ -367,7 +386,7 @@ private fun RadioNowPlaying(
                 Text(station.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text(station.details, textAlign = TextAlign.Center)
                 Text(status, color = if (status == "LIVE") Color(0xFF9CDAFF) else Color(0xFFE0E7F2))
-                Button(onClick = onTogglePlayback) { Text(if (stopAvailable) "Stop" else "Play") }
+                Button(onClick = onTogglePlayback) { Text(if (stopAvailable) "Stop" else if (status == "Stream unavailable") "Retry" else "Play") }
                 if (status == "Stream unavailable") {
                     TextButton(onClick = onOpenOfficial) { Text("Open official player", color = Color(0xFF9CDAFF)) }
                 }

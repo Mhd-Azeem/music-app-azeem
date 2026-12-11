@@ -93,7 +93,11 @@ import dev.chrisbanes.haze.hazeChild
 
 @OptIn(ExperimentalHazeApi::class)
 @Composable
-fun WavelengthNavHost() {
+fun WavelengthNavHost(
+    updateStatus: String? = null,
+    checkingForUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val settingsViewModel: AppSettingsViewModel = hiltViewModel()
@@ -258,6 +262,9 @@ fun WavelengthNavHost() {
                         },
                         onSettingsClick = { navController.navigate(Screen.Settings.route) },
                         onStatisticsClick = { navController.navigate(Screen.Statistics.route) },
+                        updateStatus = updateStatus,
+                        checkingForUpdate = checkingForUpdate,
+                        onCheckForUpdate = onCheckForUpdate,
                         onPlaylistClick = { id ->
                             navController.navigate(Screen.PlaylistDetail.createRoute(id))
                         },

@@ -16,6 +16,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.wavelength.music.playback.StreamLoadPolicy
+import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.wavelength.music.MainActivity
@@ -31,6 +36,9 @@ class RadioPlaybackService : MediaSessionService() {
     private val handler = Handler(Looper.getMainLooper())
     private var recordedStation: String? = null
     private var segmentStart = 0L
+    private var candidates = emptyList<String>()
+    private var sourceIndex = 0
+    private var connectionStartedAt = 0L
     private var session: MediaSession? = null
 
     private val checkpoint = object : Runnable {
@@ -61,13 +69,33 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this).build().apply {
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(6000).setReadTimeoutMs(8000)
+        val mediaSources = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http))
+            .setLoadErrorHandlingPolicy(StreamLoadPolicy())
+        val player = ExoPlayer.Builder(this).setMediaSourceFactory(mediaSources).build().apply {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
         }
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) = updateReplayStation(player)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                updateReplayStation(player)
+                if (isPlaying && connectionStartedAt > 0L) {
+                    android.util.Log.i("AzMusicPerformance", "Radio start: " +
+                        (SystemClock.elapsedRealtime() - connectionStartedAt) + " ms")
+                    connectionStartedAt = 0L
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val item = player.currentMediaItem ?: return
+                // Advance once per configured source. Ignore failures from an older item.
+                if (!player.playWhenReady || item.localConfiguration?.uri.toString() != candidates.getOrNull(sourceIndex)) return
+                val next = candidates.getOrNull(sourceIndex + 1) ?: return
+                sourceIndex++
+                player.setMediaItem(item.buildUpon().setUri(next).build())
+                player.prepare()
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = updateReplayStation(player)
         })
         val openRadio = PendingIntent.getActivity(
@@ -94,7 +122,13 @@ class RadioPlaybackService : MediaSessionService() {
                                 .setArtist("AzRadioFM")
                                 .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                                 .build()
-                            MediaItem.Builder().setMediaId(station.id).setUri(station.stream)
+                            candidates = RadioStreamDirectory.sources(this@RadioPlaybackService, station)
+                            sourceIndex = 0
+                            connectionStartedAt = SystemClock.elapsedRealtime()
+                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .setMaxAudioBitrate(if (RadioStreamDirectory.dataSaver(this@RadioPlaybackService)) 96000 else Int.MAX_VALUE)
+                                .build()
+                            MediaItem.Builder().setMediaId(station.id).setUri(candidates.first())
                                 .setMediaMetadata(metadata).build()
                         }
                     }
