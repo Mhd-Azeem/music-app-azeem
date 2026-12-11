@@ -10,7 +10,7 @@ export default {
   async fetch(request, env) {
     const response = await handleRequest(request, env);
     const origin = request.headers.get('Origin');
-    if (origin !== 'https://mhd-azeem.github.io') return response;
+    if (!['https://mhd-azeem.github.io', 'https://azmusic-7yc.pages.dev'].includes(origin)) return response;
     const headers = new Headers(response.headers);
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Vary', 'Origin');
