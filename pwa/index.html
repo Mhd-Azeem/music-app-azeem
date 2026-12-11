@@ -28,12 +28,12 @@
 
     <main class="main-area">
       <header class="topbar">
-        <button class="topbar-brand" data-page="home" aria-label="AZ Music home"><img src="icons/azmusic-waveform-v6.svg" alt=""><span>AZ <b>MUSIC</b></span></button>
+        <details class="experience-switch"><summary>AzMusic</summary><div class="experience-options"><button type="button" data-page="home">AzMusic</button><button type="button" data-page="radio">AzRadioFM</button></div></details>
         <div class="topbar-actions">
           <button id="installBtn" class="install-btn" hidden>⇩ Install app</button>
           <button data-page="replay" class="top-action">Stats</button>
           <button data-page="radio" class="top-action radio-shortcut" aria-label="Open Radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2ZM5 8h8v8H5V8Zm14 9h-4v-2h4v2Zm0-4h-4v-2h4v2Zm0-4h-4V7h4v2Z"/></svg></button>
-          <button id="profileBtn" class="profile-chip" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19.4 13.5 1.4 1.1-1.4 2.4-1.7-.7a7.7 7.7 0 0 1-1.4.8l-.3 1.9h-2.8l-.3-1.9a7.7 7.7 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a6.8 6.8 0 0 1 0-1.6l-1.4-1.1 1.4-2.4 1.7.7a7.7 7.7 0 0 1 1.4-.8l.3-1.9h2.8l.3 1.9a7.7 7.7 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a6.8 6.8 0 0 1 0 1.6ZM14.6 12.7a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></svg></button>
+          <button id="profileBtn" data-page="settings" class="profile-chip" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19.4 13.5 1.4 1.1-1.4 2.4-1.7-.7a7.7 7.7 0 0 1-1.4.8l-.3 1.9h-2.8l-.3-1.9a7.7 7.7 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a6.8 6.8 0 0 1 0-1.6l-1.4-1.1 1.4-2.4 1.7.7a7.7 7.7 0 0 1 1.4-.8l.3-1.9h2.8l.3 1.9a7.7 7.7 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a6.8 6.8 0 0 1 0 1.6ZM14.6 12.7a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></svg></button>
         </div>
       </header>
       <section id="page" class="page" aria-live="polite"><div class="app-loading"><span class="app-loading-mark" aria-hidden="true"></span><strong>Loading AZ Music</strong><small>Starting your music library…</small></div></section>
