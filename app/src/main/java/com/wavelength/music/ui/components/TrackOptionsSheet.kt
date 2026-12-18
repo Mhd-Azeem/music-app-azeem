@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -27,7 +28,6 @@ import com.wavelength.music.ui.settings.AppSettingsViewModel
 import com.wavelength.music.data.repository.AppExperienceMode
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -72,8 +72,8 @@ fun TrackOptionsSheet(
         .collectAsStateWithLifecycle(false)
     val isDownloaded by remember(track.id) { viewModel.isDownloaded(track.id) }
         .collectAsStateWithLifecycle(false)
-    val downloadingIds by viewModel.downloadingIds.collectAsStateWithLifecycle()
-    val isDownloading = track.id in downloadingIds
+    val downloadTransfers by viewModel.downloadTransfers.collectAsStateWithLifecycle()
+    val downloadTransfer = downloadTransfers[track.id]
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
 
     var showAddToPlaylist by remember { mutableStateOf(false) }
@@ -183,16 +183,22 @@ fun TrackOptionsSheet(
                 }
             }
             when {
-                isDownloading -> Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    Text("Downloading…", modifier = Modifier.padding(start = 20.dp))
-                }
-                isDownloaded -> TrackOptionRow(Icons.Filled.Delete, "Remove download") {
-                    viewModel.removeDownload(track)
-                    onDismiss()
+                downloadTransfer != null -> DownloadTransferRow(
+                    transfer = downloadTransfer,
+                    onRetry = { viewModel.download(track) }
+                )
+                isDownloaded -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null)
+                        Text("Downloaded", modifier = Modifier.padding(start = 12.dp))
+                    }
+                    TrackOptionRow(Icons.Filled.Delete, "Remove download") {
+                        viewModel.removeDownload(track)
+                        onDismiss()
+                    }
                 }
                 else -> TrackOptionRow(Icons.Filled.Download, "Download") {
                     viewModel.download(track)

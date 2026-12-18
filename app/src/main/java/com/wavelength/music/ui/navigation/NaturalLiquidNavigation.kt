@@ -51,8 +51,8 @@ internal fun NaturalLiquidNavigation(
     val position = if (dragging) target else settledPosition
     val latestPosition by rememberUpdatedState(position)
     val stretch by animateFloatAsState(if (dragging) 1.09f else 1f, spring(dampingRatio = .65f), label = "Liquid stretch")
-    Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.widthIn(max = 360.dp).fillMaxWidth().height(64.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 30.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.widthIn(max = 300.dp).fillMaxWidth().height(64.dp)
             .clip(shape).background(colors.surface.copy(alpha = .78f))
             .border(.7.dp, colors.onSurface.copy(alpha = .20f), shape)
             .padding(4.dp).selectableGroup()) {

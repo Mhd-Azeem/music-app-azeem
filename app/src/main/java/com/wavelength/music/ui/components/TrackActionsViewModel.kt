@@ -8,12 +8,9 @@ import com.wavelength.music.data.repository.MusicRepository
 import com.wavelength.music.playback.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,8 +25,7 @@ class TrackActionsViewModel @Inject constructor(
     val playlists: StateFlow<List<PlaylistSummary>> = repository.observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _downloadingIds = MutableStateFlow<Set<String>>(emptySet())
-    val downloadingIds: StateFlow<Set<String>> = _downloadingIds.asStateFlow()
+    internal val downloadTransfers = repository.downloadTransfers
 
     fun isFavorite(trackId: String): Flow<Boolean> = repository.isFavorite(trackId)
 
@@ -57,11 +53,7 @@ class TrackActionsViewModel @Inject constructor(
     fun addToQueue(track: Track) = playerController.addToQueue(track)
 
     fun download(track: Track) {
-        viewModelScope.launch {
-            _downloadingIds.update { it + track.id }
-            repository.downloadTrack(track)
-            _downloadingIds.update { it - track.id }
-        }
+        viewModelScope.launch { repository.downloadTrack(track) }
     }
 
     fun removeDownload(track: Track) {

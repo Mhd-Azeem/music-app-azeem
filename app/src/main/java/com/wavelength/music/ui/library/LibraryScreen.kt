@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -74,6 +75,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.wavelength.music.R
 import com.wavelength.music.data.model.PlaylistSummary
 import com.wavelength.music.data.model.Track
+import com.wavelength.music.ui.components.DownloadTransferRow
 import com.wavelength.music.ui.components.EmptyView
 import com.wavelength.music.ui.components.ErrorView
 import com.wavelength.music.ui.components.TrackRow
@@ -421,23 +423,42 @@ fun LibraryScreen(
                             onEnterSelection = ::onEnterSelection
                         )
                     }
-                    else -> TrackList(
-                        tracks = downloadedTracks,
-                        minimal = minimal,
-                        isFavoriteTab = false,
-                        onTrackClick = { index ->
-                            viewModel.playFrom(downloadedTracks, index)
-                            onTrackClick()
-                        },
-                        onFavoriteClick = null,
-                        onAddToPlaylistClick = { trackForQuickAdd = it },
-                        onMoreClick = { trackForMenu = it },
-                        emptyMessage = "No downloads yet — use a track's three-dot menu to download it",
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onToggleSelect = ::onToggleSelect,
-                        onEnterSelection = ::onEnterSelection
-                    )
+                    else -> {
+                        val transfers by viewModel.downloadTransfers.collectAsStateWithLifecycle()
+                        TrackList(
+                            tracks = downloadedTracks,
+                            minimal = minimal,
+                            isFavoriteTab = false,
+                            onTrackClick = { index ->
+                                viewModel.playFrom(downloadedTracks, index)
+                                onTrackClick()
+                            },
+                            onFavoriteClick = null,
+                            onAddToPlaylistClick = { trackForQuickAdd = it },
+                            onMoreClick = { trackForMenu = it },
+                            emptyMessage = "No downloads yet — use a track's three-dot menu to download it",
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            onToggleSelect = ::onToggleSelect,
+                            onEnterSelection = ::onEnterSelection,
+                            prefix = if (transfers.isEmpty()) null else {
+                                {
+                                    items(
+                                        items = transfers.values.toList(),
+                                        key = { "transfer:${it.track.id}" },
+                                        contentType = { "download-transfer" }
+                                    ) { transfer ->
+                                        DownloadTransferRow(
+                                            transfer = transfer,
+                                            onRetry = { viewModel.downloadTracks(listOf(transfer.track)) },
+                                            showTrackName = true,
+                                            onDismissFailure = { viewModel.dismissFailedDownload(transfer.track.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -545,10 +566,11 @@ private fun TrackList(
     selectedIds: Set<String>,
     onToggleSelect: (Track) -> Unit,
     onEnterSelection: (Track) -> Unit,
-    emptyMessage: String? = null
+    emptyMessage: String? = null,
+    prefix: (LazyListScope.() -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
-    if (tracks.isEmpty()) {
+    if (tracks.isEmpty() && prefix == null) {
         if (emptyMessage != null) {
             EmptyView(modifier = Modifier.fillMaxSize(), message = emptyMessage)
         } else {
@@ -557,6 +579,7 @@ private fun TrackList(
     } else {
         val onlineAccess = rememberOnlineTrackAccess()
         LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+            prefix?.invoke(this)
             itemsIndexed(tracks, key = { _, track -> track.id }, contentType = { _, _ -> "track" }) { index, track ->
                 TrackRow(
                     track = track,
