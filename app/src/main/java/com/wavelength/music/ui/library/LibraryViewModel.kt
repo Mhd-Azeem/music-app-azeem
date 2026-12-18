@@ -82,6 +82,10 @@ class LibraryViewModel @Inject constructor(
     val downloadedTracks: StateFlow<List<Track>> = repository.observeDownloadedTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    internal val downloadTransfers = repository.downloadTransfers
+
+    internal fun dismissFailedDownload(trackId: String) = repository.dismissFailedDownload(trackId)
+
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 

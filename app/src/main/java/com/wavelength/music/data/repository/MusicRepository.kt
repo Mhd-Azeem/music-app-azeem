@@ -332,6 +332,10 @@ class MusicRepository @Inject constructor(
 
     fun isDownloaded(trackId: String): Flow<Boolean> = downloadRepository.isDownloaded(trackId)
 
+    internal val downloadTransfers = downloadRepository.transfers
+
+    internal fun dismissFailedDownload(trackId: String) = downloadRepository.dismissFailedDownload(trackId)
+
     suspend fun downloadTrack(track: Track): Result<Unit> = downloadRepository.download(track)
 
     suspend fun removeDownload(trackId: String) = downloadRepository.removeDownload(trackId)
