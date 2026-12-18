@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -173,7 +174,12 @@ fun WavelengthNavHost(
                     )
                     if (minimal) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(horizontal = 30.dp)
+                                .widthIn(max = 300.dp)
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             bottomNavScreens.forEach { screen ->
