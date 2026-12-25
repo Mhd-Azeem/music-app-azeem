@@ -1,5 +1,10 @@
 # Changelog
 
+## Security hardening
+
+- Require permanent APK signing and verify signer continuity and version upgrades during official releases.
+- When the updated activation service is deployed, administrators with older sessions must sign in again. The service rejects oversized requests and can apply Cloudflare rate limits when configured.
+
 ## AZ Music Replay 3.0 — Cinematic Experience
 
 - Added twelve music recap stories, calendar year and month browsing, optional Birthday Replay, and a separate AzRadioFM recap.
