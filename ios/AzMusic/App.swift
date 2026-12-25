@@ -7,8 +7,9 @@ import UniformTypeIdentifiers
     @StateObject private var player: Player
     @StateObject private var replay: Replay
     @StateObject private var downloads: Downloads
+    @StateObject private var sources = AuthorizedSources()
     init() { let library = Library(), activation = Activation(), replay = Replay(), downloads = Downloads(); downloads.onComplete = { id, file in library.addDownloaded(id: id, title: downloads.transfers[id]?.title ?? "Download", file: file) }; _replay = StateObject(wrappedValue: replay); _downloads = StateObject(wrappedValue: downloads); _library = StateObject(wrappedValue: library); _activation = StateObject(wrappedValue: activation); _player = StateObject(wrappedValue: Player(library: library, activation: activation, replay: replay)) }
-    var body: some Scene { WindowGroup { MainView().environmentObject(library).environmentObject(activation).environmentObject(player).environmentObject(replay).environmentObject(downloads) } }
+    var body: some Scene { WindowGroup { MainView().environmentObject(library).environmentObject(activation).environmentObject(player).environmentObject(replay).environmentObject(downloads).environmentObject(sources) } }
 }
 private enum Tab: String, CaseIterable { case home = "Home", search = "Search", library = "Library"; var icon: String { switch self { case .home: "house.fill"; case .search: "magnifyingglass"; case .library: "square.stack.fill" } } }
 struct MainView: View {
@@ -70,10 +71,16 @@ struct ExtrasView: View {
     @State private var address = ""
     @State private var title = ""
     @State private var message = ""
+    @EnvironmentObject private var sources: AuthorizedSources
+    @State private var searchTerm = ""
+    @State private var radioTitle = ""
+    @State private var radioURL = ""
     var body: some View { NavigationStack { Form {
         Section("Replay") { let summary = replay.summary(); Text("Listening sessions: \(summary.plays)"); Text("Minutes listened: \(Int(summary.seconds / 60))"); ForEach(summary.topTracks.prefix(5), id: \.0) { id, seconds in Text("\(library.data.tracks.first(where: { $0.id == id })?.title ?? "Removed song") · \(Int(seconds / 60)) min") } }
         Section("Download your audio") { TextField("Title", text: $title); TextField("Authorized HTTPS audio URL", text: $address).textInputAutocapitalization(.never).keyboardType(.URL); Button("Download") { guard downloads.start(title: title.isEmpty ? "Audio" : title, address: address) != nil else { message = "Enter a valid HTTPS URL."; return }; address = "" }; Text("Only download audio you own or have permission to save.").font(.caption) }
         Section("Transfers") { ForEach(Array(downloads.transfers.values).sorted { $0.title < $1.title }) { transfer in HStack { VStack(alignment: .leading) { Text(transfer.title); switch transfer.state { case .pending, .downloading: if let fraction = transfer.fraction { ProgressView(value: fraction); Text("\(Int(fraction * 100))%").font(.caption) } else { ProgressView() } ; case .completed: Label("Complete", systemImage: "checkmark.circle.fill"); case .failed: Text("Failed").foregroundStyle(.red) } }; Spacer(); if transfer.state == .failed { Button("Retry") { downloads.retry(transfer.id) } } } } }
+        Section("Authorized catalog") { TextField("HTTPS search endpoint", text: $sources.catalogURL).textInputAutocapitalization(.never).keyboardType(.URL); Button("Save endpoint") { sources.saveEndpoint() }; TextField("Search", text: $searchTerm); Button("Search catalog") { Task { await sources.search(searchTerm) } }; if !sources.error.isEmpty { Text(sources.error).foregroundStyle(.red) }; ForEach(sources.songs) { song in Button("Play " + song.title + " · " + song.artist) { player.play(Track(title: song.title, artist: song.artist, file: song.audioURL.absoluteString, source: .online)) } } }
+        Section("Authorized radio stream") { TextField("Station name", text: $radioTitle); TextField("HTTPS audio URL", text: $radioURL).textInputAutocapitalization(.never).keyboardType(.URL); Button("Play station") { guard let url = URL(string: radioURL), url.scheme == "https" else { message = "Enter a valid HTTPS URL."; return }; player.play(Track(title: radioTitle.isEmpty ? "Radio" : radioTitle, artist: "Your station", file: url.absoluteString, source: .online)) } }
         Section("Queue") { ForEach(player.queue) { track in Text(track.title) } }
     }.navigationTitle("More").alert("Download", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) { Button("OK") { message = "" } } message: { Text(message) } } }
 }

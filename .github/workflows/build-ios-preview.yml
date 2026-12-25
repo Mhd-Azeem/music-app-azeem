@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build simulator app
         run: xcodebuild -project ios/AzMusic.xcodeproj -scheme AzMusic -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Run simulator tests
+        run: xcodebuild -project ios/AzMusic.xcodeproj -scheme AzMusic -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' CODE_SIGNING_ALLOWED=NO test
       - name: Build unsigned device app
         run: xcodebuild -project ios/AzMusic.xcodeproj -scheme AzMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Package unsigned IPA
