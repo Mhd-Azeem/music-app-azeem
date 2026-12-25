@@ -16,7 +16,7 @@ export default {
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Vary', 'Origin');
     headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'Content-Type');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     return new Response(response.body, { status: response.status, headers });
   }
 };
@@ -35,7 +35,11 @@ async function handleRequest(request, env) {
         const { success } = await limiter.limit({ key: ip });
         if (!success) return new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429, headers: { ...JSON_HEADERS, 'Retry-After': '60' } });
       }
-      if (!url.pathname.startsWith('/admin/') || route !== 'POST /admin/login') {
+      if (url.pathname.startsWith('/admin/') && route !== 'POST /admin/login') {
+        const auth = await requireAdmin(request, env);
+        if (!auth.ok) return auth.response;
+      }
+      if (route !== 'POST /admin/login') {
         await ensureDeviceBindingSchema(env);
         await ensureUsageStatsSchema(env);
       }
@@ -55,23 +59,18 @@ async function handleRequest(request, env) {
 
       const adminMatch = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|reject|revoke|reset-device)$/);
       if (request.method === 'GET' && url.pathname === '/admin/requests') {
-        const auth = await requireAdmin(request, env);
-        if (!auth.ok) return auth.response;
         return await listRequests(env);
       }
       if (request.method === 'GET' && url.pathname === '/admin/user-stats') {
-        const auth = await requireAdmin(request, env);
-        if (!auth.ok) return auth.response;
         return await listUserStats(env);
       }
       if (request.method === 'POST' && adminMatch) {
-        const auth = await requireAdmin(request, env);
-        if (!auth.ok) return auth.response;
         return await decideRequest(request, env, Number(adminMatch[1]), adminMatch[2]);
       }
 
       return json({ error: 'Not found' }, 404);
-    } catch {
+    } catch (error) {
+      if (error instanceof RequestBodyError) return json({ error: error.message }, error.status);
       console.error("Activation request failed");
       return json({ error: 'Server unavailable' }, 500);
     }
@@ -374,21 +373,37 @@ function base64UrlDecode(value) {
   const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
 }
+class RequestBodyError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function readJson(request) {
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0, text = '';
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let bytes = 0;
+  let text = '';
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_JSON_BYTES) { await reader.cancel(); return null; }
+      if (bytes > MAX_JSON_BYTES) {
+        void reader.cancel().catch(() => {});
+        throw new RequestBodyError('Request too large', 413);
+      }
       text += decoder.decode(value, { stream: true });
     }
     return JSON.parse(text + decoder.decode());
-  } catch { return null; } finally { reader.releaseLock(); }
+  } catch (error) {
+    if (error instanceof RequestBodyError) throw error;
+    throw new RequestBodyError('Invalid JSON', 400);
+  } finally {
+    reader.releaseLock();
+  }
 }
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
