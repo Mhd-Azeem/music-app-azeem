@@ -6,6 +6,8 @@ on:
       - feature/email-activation-access
     paths:
       - 'app/**'
+      - 'activation-backend/**'
+      - '.github/workflows/build-apk.yml'
       - 'gradle/**'
       - 'gradlew'
       - '*.gradle.kts'
@@ -30,6 +32,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: Run Worker security tests
+        run: node --test activation-backend/security.test.mjs
       - name: Verify app behavior on Android 34
         run: |
           set -euo pipefail
