@@ -155,8 +155,8 @@ async function reportUsage(request, env) {
   const body = await readJson(request);
   const email = normalizeEmail(body?.email);
   const deviceId = normalizeDeviceId(body?.deviceId);
-  const playCountDelta = Number(body?.playCountDelta ?? 0);
-  const listenedMsDelta = Number(body?.listenedMsDelta ?? 0);
+  const playCountDelta = body?.playCountDelta === undefined ? 0 : body.playCountDelta;
+  const listenedMsDelta = body?.listenedMsDelta === undefined ? 0 : body.listenedMsDelta;
 
   if (!isValidEmail(email)) return json({ error: 'Invalid email' }, 400);
   if (!isValidDeviceId(deviceId)) return json({ error: 'Invalid device identifier' }, 400);
@@ -185,7 +185,7 @@ async function reportUsage(request, env) {
       total_plays = total_plays + excluded.total_plays,
       total_listened_ms = total_listened_ms + excluded.total_listened_ms,
       updated_at = excluded.updated_at
-  `).bind(email, Math.trunc(playCountDelta), Math.trunc(listenedMsDelta), now).run();
+  `).bind(email, playCountDelta, listenedMsDelta, now).run();
 
   return json({ ok: true, serverTimestamp: now });
 }
