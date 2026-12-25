@@ -9,3 +9,7 @@ Online catalog discovery, radio, lyrics, replay statistics, admin activation man
 The More panel records Replay listening sessions, accepts a user supplied HTTPS download URL with progress and Retry, and shows the playback queue. The Now Playing screen can import a user supplied UTF-8 plain text lyrics file for the current song. Transfers are user initiated. Completed files persist in the library. Incomplete transfers do not resume automatically after app restart.
 
 The catalog search field accepts a user configured HTTPS endpoint returning a JSON array of objects with `id`, `title`, `artist`, and `audioUrl`. Radio accepts a user supplied HTTPS audio URL. Both require active online access. The app does not include a provider endpoint or station directory. The admin activation interface is not available on iOS; approvals and device resets remain server side. The CI workflow runs focused simulator tests for library persistence, Replay totals, URL validation, and activation logout.
+
+The Admin access screen uses the existing activation server login and bearer authorized request endpoints. The password and session token remain in memory and are cleared on sign out or app restart. Server authorization governs every list and decision request. Admin actions require confirmation.
+
+Interrupted transfers persist as failed entries after restart and can be retried by the user. The app restarts the HTTPS transfer from the beginning because the source server may not support range requests. It does not automatically continue or download on Wi-Fi changes.
