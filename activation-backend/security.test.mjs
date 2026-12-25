@@ -27,7 +27,35 @@ test('admin login expires within 24 hours and is not cacheable', async () => {
 test('wrong admin password rejected', async () => {
   assert.equal((await worker.fetch(req('/admin/login',{method:'POST',body:JSON.stringify({email:env.ADMIN_EMAIL,password:'wrong'})}),env)).status,401);
 });
-test('oversized streamed JSON rejected', async () => {
-  const result=await worker.fetch(req('/admin/login',{method:'POST',body:JSON.stringify({email:env.ADMIN_EMAIL,password:'x'.repeat(9000)})}),env);
-  assert.equal(result.status,401);
+
+test('oversized streamed JSON returns 413 and cancels the body', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(8192));
+      controller.enqueue(new Uint8Array(1));
+    },
+    cancel() { cancelled = true; }
+  });
+  const result = await worker.fetch(req('/admin/login', { method: 'POST', body, duplex: 'half' }), env);
+  assert.equal(result.status, 413);
+  assert.equal(cancelled, true);
+});
+
+test('malformed JSON returns 400', async () => {
+  const result = await worker.fetch(req('/admin/login', { method: 'POST', body: '{' }), env);
+  assert.equal(result.status, 400);
+});
+
+test('unauthenticated admin requests return 401 without D1 access', async () => {
+  const result = await worker.fetch(req('/admin/requests'), env);
+  assert.equal(result.status, 401);
+});
+
+test('allowed origins can send bearer authorization', async () => {
+  const origin = 'https://mhd-azeem.github.io';
+  const result = await worker.fetch(req('/admin/requests', { method: 'OPTIONS', headers: { Origin: origin } }), env);
+  assert.equal(result.status, 204);
+  assert.equal(result.headers.get('access-control-allow-origin'), origin);
+  assert.match(result.headers.get('access-control-allow-headers'), /Authorization/i);
 });
