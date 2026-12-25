@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('./worker.js', import.meta.url), 'utf8');
 const { default: worker } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
@@ -58,4 +59,28 @@ test('allowed origins can send bearer authorization', async () => {
   assert.equal(result.status, 204);
   assert.equal(result.headers.get('access-control-allow-origin'), origin);
   assert.match(result.headers.get('access-control-allow-headers'), /Authorization/i);
+});
+
+test('expired, legacy, wrong-identity and tampered sessions are rejected before D1', async () => {
+  const signFixture = (payload) => {
+    const signature = createHmac('sha256', env.SESSION_SECRET).update(payload).digest('base64url');
+    return `${Buffer.from(payload).toString('base64url')}.${signature}`;
+  };
+  const now = Date.now();
+  const validPayload = `${env.ADMIN_EMAIL}|${now + 60_000}`;
+  const validToken = signFixture(validPayload);
+  const [, signature] = validToken.split('.');
+  const tampered = `${Buffer.from(`${env.ADMIN_EMAIL}|${now + 120_000}`).toString('base64url')}.${signature}`;
+  const cases = [
+    ['expired', signFixture(`${env.ADMIN_EMAIL}|${now - 1}`)],
+    ['legacy', signFixture(env.ADMIN_EMAIL)],
+    ['wrong identity', signFixture(`other@example.test|${now + 60_000}`)],
+    ['tampered', tampered]
+  ];
+  for (const [label, token] of cases) {
+    const response = await worker.fetch(req('/admin/requests', {
+      headers: { Authorization: `Bearer ${token}` }
+    }), env);
+    assert.equal(response.status, 401, label);
+  }
 });
