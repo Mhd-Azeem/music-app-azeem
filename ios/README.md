@@ -1,0 +1,7 @@
+# AzMusic for iOS
+
+Open `AzMusic.xcodeproj` in Xcode 16 or later. This native SwiftUI app imports audio from Files, stores it in the app's Documents directory, and plays it with AVFoundation. The GitHub workflow builds a simulator app and an unsigned device IPA. The IPA needs signing by an Apple development team before installation on a physical device. The workflow uses a public repository's standard hosted macOS runner and adds no signing credentials.
+
+The current iOS implementation includes Home, Search, Library, favorites, playlists, recents, a compact centered navigation bar, mini player, queue, seek, shuffle, repeat, background audio, lock screen controls, and activation request, sign in, refresh, and sign out. Activation controls online playback with the Android app's seven day verification grace and expiry checks. iOS uses its own device identifier, so an existing Android activation may require an administrator to reset the device binding.
+
+Online catalog discovery, radio, lyrics, replay statistics, admin activation management, and manual download transfer UI are not implemented. No bundled music or external protected stream is used. Import only audio you own or are authorized to use.

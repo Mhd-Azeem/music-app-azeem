@@ -1,0 +1,23 @@
+name: Build unsigned iOS preview
+on:
+  push:
+    branches: [jarvis/azmusic-ios-preview]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build simulator app
+        run: xcodebuild -project ios/AzMusic.xcodeproj -scheme AzMusic -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned device app
+        run: xcodebuild -project ios/AzMusic.xcodeproj -scheme AzMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AzMusic.app Payload/
+          zip -qry AzMusic-unsigned-device.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AzMusic-unsigned-device-IPA
+          path: AzMusic-unsigned-device.ipa
