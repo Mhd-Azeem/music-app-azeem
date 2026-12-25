@@ -18,6 +18,7 @@ struct LibraryData: Codable {
     var favorites: Set<UUID> = []
     var recents: [UUID] = []
     var playlists: [Playlist] = []
+    var lyrics: [UUID: String] = [:]
 }
 @MainActor final class Library: ObservableObject {
     @Published var data = LibraryData() { didSet { save() } }
@@ -35,6 +36,8 @@ struct LibraryData: Codable {
             data.tracks.append(Track(id: id, title: url.deletingPathExtension().lastPathComponent, artist: "Local file", file: name))
         }
     }
+    func addDownloaded(id: UUID, title: String, file: URL) { data.tracks.append(Track(id: id, title: title, artist: "Downloaded file", file: file.lastPathComponent, source: .downloaded)) }
+    func setLyrics(_ text: String, for id: UUID) { data.lyrics[id] = text }
     func toggleFavorite(_ id: UUID) { if data.favorites.contains(id) { data.favorites.remove(id) } else { data.favorites.insert(id) } }
     func record(_ id: UUID) { data.recents.removeAll { $0 == id }; data.recents.insert(id, at: 0); data.recents = Array(data.recents.prefix(100)) }
     func createPlaylist(_ name: String) { let value = name.trimmingCharacters(in: .whitespacesAndNewlines); if !value.isEmpty { data.playlists.append(Playlist(name: value)) } }
