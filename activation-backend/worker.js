@@ -1,7 +1,8 @@
-const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
+const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+const MAX_JSON_BYTES = 8192;
+const ADMIN_SESSION_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_DURATIONS = new Set([30, 60, 90]);
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PERSISTENT_SESSION_EXPIRES_AT = Number.MAX_SAFE_INTEGER;
 const REQUEST_COOLDOWN_MS = 60 * 1000;
 let deviceSchemaReadyPromise;
 let usageSchemaReadyPromise;
@@ -23,9 +24,21 @@ export default {
 async function handleRequest(request, env) {
     try {
       const url = new URL(request.url);
-      await ensureDeviceBindingSchema(env);
-      await ensureUsageStatsSchema(env);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
+      const route = `${request.method} ${url.pathname}`;
+      const known = new Set(['POST /activation/request', 'GET /activation/status', 'POST /admin/login', 'POST /usage/report', 'GET /admin/requests', 'GET /admin/user-stats']);
+      if (!known.has(route) && !(request.method === 'POST' && /^\/admin\/requests\/\d+\/(approve|reject|revoke|reset-device)$/.test(url.pathname))) return json({ error: 'Not found' }, 404);
+      if (request.method === 'POST' && (Number(request.headers.get('content-length')) > MAX_JSON_BYTES)) return json({ error: 'Request too large' }, 413);
+      const limiter = route === 'POST /admin/login' ? env.ADMIN_LOGIN_LIMITER : route === 'POST /activation/request' ? env.REGISTRATION_LIMITER : env.API_LIMITER;
+      if (limiter) {
+        const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        const { success } = await limiter.limit({ key: ip });
+        if (!success) return new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429, headers: { ...JSON_HEADERS, 'Retry-After': '60' } });
+      }
+      if (!url.pathname.startsWith('/admin/') || route !== 'POST /admin/login') {
+        await ensureDeviceBindingSchema(env);
+        await ensureUsageStatsSchema(env);
+      }
 
       if (request.method === 'POST' && url.pathname === '/activation/request') {
         return await requestActivation(request, env);
@@ -127,7 +140,8 @@ async function activationStatus(url, env) {
   if (!row.device_id) {
     await env.DB.prepare('UPDATE activations SET device_id=?, updated_at=? WHERE id=? AND device_id IS NULL')
       .bind(deviceId, now, row.id).run();
-    row = { ...row, device_id: deviceId, updated_at: now };
+    row = await env.DB.prepare('SELECT * FROM activations WHERE id=? LIMIT 1').bind(row.id).first();
+    if (!row || row.device_id !== deviceId) return json({ error: 'Device mismatch', code: 'DEVICE_MISMATCH' }, 409);
   }
 
   if (row.status === 'ACTIVE' && row.expiration_date && row.expiration_date <= now) {
@@ -142,12 +156,12 @@ async function reportUsage(request, env) {
   const body = await readJson(request);
   const email = normalizeEmail(body?.email);
   const deviceId = normalizeDeviceId(body?.deviceId);
-  const playCountDelta = Math.max(0, Math.min(100, Number(body?.playCountDelta || 0)));
-  const listenedMsDelta = Math.max(0, Math.min(60 * 60 * 1000, Number(body?.listenedMsDelta || 0)));
+  const playCountDelta = Number(body?.playCountDelta ?? 0);
+  const listenedMsDelta = Number(body?.listenedMsDelta ?? 0);
 
   if (!isValidEmail(email)) return json({ error: 'Invalid email' }, 400);
   if (!isValidDeviceId(deviceId)) return json({ error: 'Invalid device identifier' }, 400);
-  if (!Number.isFinite(playCountDelta) || !Number.isFinite(listenedMsDelta)) {
+  if (!Number.isSafeInteger(playCountDelta) || playCountDelta < 0 || playCountDelta > 100 || !Number.isSafeInteger(listenedMsDelta) || listenedMsDelta < 0 || listenedMsDelta > 60 * 60 * 1000) {
     return json({ error: 'Invalid usage values' }, 400);
   }
 
@@ -157,7 +171,7 @@ async function reportUsage(request, env) {
   ).bind(email).first();
 
   if (!activation) return json({ error: 'Activation not found' }, 404);
-  if (activation.device_id && activation.device_id !== deviceId) {
+  if (!activation.device_id || activation.device_id !== deviceId) {
     return json({ error: 'Device mismatch' }, 409);
   }
   if (activation.status !== 'ACTIVE' ||
@@ -205,9 +219,8 @@ async function adminLogin(request, env) {
   const validPassword = timingSafeEqual(password, env.ADMIN_PASSWORD);
   if (!validEmail || !validPassword) return json({ error: 'Invalid credentials' }, 401);
 
-  // This signed token remains valid until the app explicitly removes it on logout, or the
-  // SESSION_SECRET is rotated on Cloudflare. The admin password itself is never stored in the app.
-  const expiresAt = PERSISTENT_SESSION_EXPIRES_AT;
+  // New admin tokens expire after 24 hours. Rotate SESSION_SECRET to invalidate legacy tokens.
+  const expiresAt = Date.now() + ADMIN_SESSION_MS;
   const payload = `${email}|${expiresAt}`;
   const signature = await sign(payload, env.SESSION_SECRET);
   return json({ token: `${base64Url(payload)}.${signature}`, expiresAt });
@@ -256,13 +269,13 @@ async function decideRequest(request, env, id, action) {
 async function requireAdmin(request, env) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  const verified = await verifyToken(token, env.SESSION_SECRET || '');
+  const verified = await verifyToken(token, env.SESSION_SECRET || '', normalizeEmail(env.ADMIN_EMAIL));
   if (!verified) return { ok: false, response: json({ error: 'Unauthorized' }, 401) };
   return { ok: true };
 }
 
-async function verifyToken(token, secret) {
-  if (!token || !secret) return false;
+async function verifyToken(token, secret, adminEmail) {
+  if (!token || token.length > 2048 || !secret || !adminEmail) return false;
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   let payload;
@@ -272,7 +285,8 @@ async function verifyToken(token, secret) {
   const split = payload.lastIndexOf('|');
   if (split < 0) return false;
   const expiresAt = Number(payload.slice(split + 1));
-  return Number.isFinite(expiresAt);
+  const now = Date.now();
+  return payload.slice(0, split) === adminEmail && Number.isSafeInteger(expiresAt) && expiresAt > now && expiresAt <= now + ADMIN_SESSION_MS;
 }
 
 async function sign(payload, secret) {
@@ -361,7 +375,20 @@ function base64UrlDecode(value) {
   return new TextDecoder().decode(bytes);
 }
 async function readJson(request) {
-  try { return await request.json(); } catch { return null; }
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0, text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_JSON_BYTES) { await reader.cancel(); return null; }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch { return null; } finally { reader.releaseLock(); }
 }
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
