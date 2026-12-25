@@ -11,12 +11,15 @@ internal fun copyDownload(
     totalBytes: Long,
     onPercent: (Int) -> Unit
 ): Long {
+    val maxBytes = 200L * 1024 * 1024
+    if (totalBytes > maxBytes) throw IOException("Download exceeds size limit")
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var copied = 0L
     var lastPercent = 0
     while (true) {
         val read = input.read(buffer)
         if (read < 0) break
+        if (copied + read > maxBytes) throw IOException("Download exceeds size limit")
         output.write(buffer, 0, read)
         copied += read
         if (totalBytes > 0L) {

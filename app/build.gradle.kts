@@ -75,7 +75,7 @@ android {
             signingConfig = if (hasPermanentSigning) {
                 signingConfigs.getByName("permanentRelease")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
         }
         debug {
@@ -166,4 +166,11 @@ dependencies {
     implementation(libs.haze)
 
     implementation(libs.kotlinx.coroutines.android)
+}
+
+// Do not produce a distributable release without the official signing credentials.
+tasks.configureEach {
+    if (name == "packageRelease" || name == "bundleRelease") {
+        doFirst { check(hasPermanentSigning) { "Permanent AZ Music signing credentials required for release." } }
+    }
 }
