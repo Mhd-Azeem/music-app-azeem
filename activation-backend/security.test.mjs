@@ -84,3 +84,39 @@ test('expired, legacy, wrong-identity and tampered sessions are rejected before 
     assert.equal(response.status, 401, label);
   }
 });
+
+test('usage reports require integer deltas and an active bound device', async () => {
+  let deviceId = null;
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      return {
+        run: async () => {},
+        bind: (...values) => ({
+          first: async () => {
+            assert.match(sql, /SELECT status, expiration_date, device_id/);
+            return { status: 'ACTIVE', expiration_date: null, device_id: deviceId };
+          },
+          run: async () => {
+            assert.match(sql, /INSERT INTO user_stats/);
+            writes.push(values);
+          }
+        })
+      };
+    }
+  };
+  const identity = { email: 'listener@example.test', deviceId: 'test-device' };
+  const report = (fields) => worker.fetch(req('/usage/report', {
+    method: 'POST',
+    body: JSON.stringify({ ...identity, ...fields })
+  }), { DB: db });
+  for (const playCountDelta of ['2', true, null, -1, 0.5, 101]) {
+    assert.equal((await report({ playCountDelta })).status, 400);
+  }
+  assert.equal((await report({ playCountDelta: 2 })).status, 409);
+  assert.equal(writes.length, 0);
+  deviceId = identity.deviceId;
+  assert.equal((await report({ playCountDelta: 2, listenedMsDelta: 5000 })).status, 200);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].slice(0, 3), [identity.email, 2, 5000]);
+});
