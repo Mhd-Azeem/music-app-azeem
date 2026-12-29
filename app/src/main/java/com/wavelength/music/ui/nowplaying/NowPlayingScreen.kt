@@ -212,7 +212,13 @@ fun NowPlayingScreen(
             null
         }
     }
-    val accentColor = dynamicAccent ?: MaterialTheme.colorScheme.primary
+    val accentTarget = dynamicAccent ?: MaterialTheme.colorScheme.primary
+    val accentColor by androidx.compose.animation.animateColorAsState(
+        targetValue = accentTarget,
+        animationSpec = tween(if (minimal) 0 else 360),
+        label = "albumAccent"
+    )
+    val playerView = androidx.compose.ui.platform.LocalView.current
     val glassTimelineColor = Color(glassTimelineArgb)
     val glassPlayedGlowColor = Color(glassPlayedGlowArgb)
 
@@ -634,6 +640,12 @@ fun NowPlayingScreen(
                         isLiquid -> Color.Transparent
                         else -> MaterialTheme.colorScheme.background
                     }
+                )
+                .then(
+                    if (minimal || glassmorphismNowPlaying || isLiquid) Modifier
+                    else Modifier.background(
+                        Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.19f), Color.Transparent))
+                    )
                 )
                 .border(
                     width = if (glassmorphismNowPlaying) 1.dp else 0.dp,
@@ -1441,9 +1453,16 @@ fun NowPlayingScreen(
             if (!glassmorphismNowPlaying) {
                 // Restore the standard seek/timeline controls when Glass mode is disabled.
                 Column(modifier = Modifier.fillMaxWidth().padding(top = if (compactHeightLayout) 8.dp else 16.dp)) {
+                    var scrubPosition by remember(track?.id, state.currentIndex) { mutableStateOf<Long?>(null) }
+                    val displayedPosition = scrubPosition ?: state.positionMs
                     Slider(
-                        value = state.positionMs.toFloat().coerceIn(0f, state.durationMs.toFloat().coerceAtLeast(1f)),
-                        onValueChange = { viewModel.seekTo(it.toLong()) },
+                        value = displayedPosition.toFloat().coerceIn(0f, state.durationMs.toFloat().coerceAtLeast(1f)),
+                        enabled = state.durationMs > 0,
+                        onValueChange = { scrubPosition = it.toLong() },
+                        onValueChangeFinished = {
+                            scrubPosition?.let { viewModel.seekTo(it.coerceIn(0L, state.durationMs.coerceAtLeast(0L))) }
+                            scrubPosition = null
+                        },
                         valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
                         colors = SliderDefaults.colors(
                             thumbColor = accentColor,
@@ -1454,7 +1473,8 @@ fun NowPlayingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(formatMillis(state.positionMs), style = MaterialTheme.typography.labelSmall)
+                        Text(formatMillis(displayedPosition), style = MaterialTheme.typography.labelSmall,
+                            color = if (scrubPosition != null) accentColor else MaterialTheme.colorScheme.onSurface)
                         Text(formatMillis(state.durationMs), style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -1611,6 +1631,7 @@ fun NowPlayingScreen(
                         }
                     },
                     onDrop = { from, to ->
+                        if (from != to) playerView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         viewModel.moveQueueItem(upcoming[from].instanceId, upcoming[to].instanceId)
                     },
                     onCancel = { previewUpcoming = upcoming }
@@ -1678,6 +1699,7 @@ fun NowPlayingScreen(
                     }
                 },
                 onDrop = { from, to ->
+                    if (from != to) playerView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                     viewModel.moveQueueItem(upcoming[from].instanceId, upcoming[to].instanceId)
                 },
                 onCancel = { overlayPreview = upcoming }
@@ -1845,7 +1867,7 @@ private suspend fun loadDominantColor(context: android.content.Context, url: Str
     return withContext(Dispatchers.IO) {
         runCatching {
             val loader = Coil.imageLoader(context)
-            val request = ImageRequest.Builder(context).data(url).allowHardware(false).build()
+            val request = ImageRequest.Builder(context).data(url).size(160, 160).allowHardware(false).build()
             val bitmap = ((loader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
                 ?: return@runCatching null
             val palette = Palette.from(bitmap).generate()

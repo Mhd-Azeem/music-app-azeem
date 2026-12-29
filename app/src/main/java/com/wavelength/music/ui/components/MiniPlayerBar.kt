@@ -149,7 +149,8 @@ fun MiniPlayerBar(
             Crossfade(targetState = track, animationSpec = trackTransitionSpec, label = "miniPlayerArt") { t ->
                 AsyncImage(
                     model = t.albumArtUrl,
-                    contentDescription = t.name,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier
                         .size(UiDesignConfig.MINI_PLAYER_ART_SIZE_DP.dp)
                         .clip(RoundedCornerShape(UiDesignConfig.MINI_PLAYER_ART_RADIUS_DP.dp))
@@ -165,7 +166,7 @@ fun MiniPlayerBar(
                 Column {
                     Text(
                         text = t.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -181,15 +182,18 @@ fun MiniPlayerBar(
             if (state.isBuffering) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
-                IconButton(onClick = onPlayPause) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.background(
+                    MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape
+                )) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = null
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        contentDescription = if (state.isPlaying) "Pause" else "Play"
                     )
                 }
             }
             IconButton(onClick = onSkipNext) {
-                Icon(imageVector = Icons.Filled.SkipNext, contentDescription = null)
+                Icon(imageVector = Icons.Filled.SkipNext, contentDescription = "Next song")
             }
         }
         }
