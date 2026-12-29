@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,69 +136,79 @@ fun MiniPlayerBar(
         },
         shape = shape
     ) {
-        Column {
-        if (minimal) LinearProgressIndicator(
-            progress = { if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
-            color = MaterialTheme.colorScheme.primary
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UiDesignConfig.MINI_PLAYER_HORIZONTAL_PADDING_DP.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(UiDesignConfig.MINI_PLAYER_ITEM_GAP_DP.dp)
-        ) {
-            Crossfade(targetState = track, animationSpec = trackTransitionSpec, label = "miniPlayerArt") { t ->
-                AsyncImage(
-                    model = t.albumArtUrl,
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier
-                        .size(UiDesignConfig.MINI_PLAYER_ART_SIZE_DP.dp)
-                        .clip(RoundedCornerShape(UiDesignConfig.MINI_PLAYER_ART_RADIUS_DP.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                )
-            }
-            Crossfade(
-                targetState = track,
-                animationSpec = trackTransitionSpec,
-                label = "miniPlayerInfo",
-                modifier = Modifier.weight(1f)
-            ) { t ->
-                Column {
-                    Text(
-                        text = t.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = t.artistName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+        Box(contentAlignment = Alignment.Center) {
+            if (minimal) LinearProgressIndicator(
+                progress = { if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 10.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Crossfade(targetState = track, animationSpec = trackTransitionSpec, label = "miniPlayerArt") { t ->
+                    AsyncImage(
+                        model = t.albumArtUrl,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .size(UiDesignConfig.MINI_PLAYER_ART_SIZE_DP.dp)
+                            .clip(RoundedCornerShape(UiDesignConfig.MINI_PLAYER_ART_RADIUS_DP.dp))
+                            .background(MaterialTheme.colorScheme.surface)
                     )
                 }
-            }
-            if (state.isBuffering) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            } else {
-                IconButton(onClick = onPlayPause, modifier = Modifier.background(
-                    MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape
-                )) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play"
-                    )
+                Crossfade(
+                    targetState = track,
+                    animationSpec = trackTransitionSpec,
+                    label = "miniPlayerInfo",
+                    modifier = Modifier.weight(1f)
+                ) { t ->
+                    Column {
+                        Text(
+                            text = t.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = t.artistName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous song")
+                    }
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        IconButton(
+                            onClick = onPlayPause,
+                            modifier = Modifier.size(40.dp).background(
+                                MaterialTheme.colorScheme.primary,
+                                androidx.compose.foundation.shape.CircleShape
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                contentDescription = if (state.isPlaying) "Pause" else "Play"
+                            )
+                        }
+                        if (state.isBuffering) {
+                            CircularProgressIndicator(modifier = Modifier.size(46.dp), strokeWidth = 2.dp)
+                        }
+                    }
+                    IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.SkipNext, contentDescription = "Next song")
+                    }
                 }
             }
-            IconButton(onClick = onSkipNext) {
-                Icon(imageVector = Icons.Filled.SkipNext, contentDescription = "Next song")
-            }
-        }
         }
     }
 }

@@ -2,14 +2,14 @@ name: Build AzMusic Studio
 
 on:
   push:
-    branches: [ui/studio-20261230]
+    branches: [release/mini-controls-786]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -130,3 +130,28 @@ jobs:
           path: release-apks/AzMusic.apk
           retention-days: 30
           compression-level: 0
+      - name: Publish signed update
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: AzMusic Latest
+          make_latest: true
+          prerelease: false
+          body: |
+            Build number: ${{ steps.apk.outputs.version_code }}
+            Source commit: ${{ github.sha }}
+            Centered mini-player controls and restored the previous song button.
+          files: release-apks/AzMusic.apk
+          fail_on_unmatched_files: true
+      - name: Verify updater metadata
+        env:
+          BUILD: ${{ steps.apk.outputs.version_code }}
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsSL -H 'Cache-Control: no-cache' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg build "$BUILD" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/latest/AzMusic.apk" '(.body | contains("Build number: " + $build)) and any(.assets[]; .browser_download_url == $url and .state == "uploaded")'; then
+              echo "Detected build $BUILD"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
