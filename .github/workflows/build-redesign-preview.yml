@@ -1,4 +1,4 @@
-name: Build AzMusic redesign preview
+name: Publish AzMusic redesign
 
 on:
   push:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -56,18 +56,19 @@ jobs:
           aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
           version_code="$("$aapt2" dump badging "$RUNNER_TEMP/AzMusic.apk" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")"
           [[ "$version_code" =~ ^[1-9][0-9]*$ ]]
-          echo "AZMUSIC_PREVIEW_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
-      - name: Build AzMusic preview
+          echo "AZMUSIC_RELEASE_VERSION_CODE=$((version_code + 1))" >> "$GITHUB_ENV"
+      - name: Build AzMusic release
         env:
           AZMUSIC_KEYSTORE_PASSWORD: ${{ secrets.AZMUSIC_KEYSTORE_PASSWORD }}
           AZMUSIC_KEY_ALIAS: ${{ secrets.AZMUSIC_KEY_ALIAS }}
           AZMUSIC_KEY_PASSWORD: ${{ secrets.AZMUSIC_KEY_PASSWORD }}
-        run: GITHUB_RUN_NUMBER="$AZMUSIC_PREVIEW_VERSION_CODE" ./gradlew :app:testDebugUnitTest :app:lint :app:assembleRelease --build-cache --parallel --stacktrace
+        run: GITHUB_RUN_NUMBER="$AZMUSIC_RELEASE_VERSION_CODE" ./gradlew :app:testDebugUnitTest :app:lint :app:assembleRelease --build-cache --parallel --stacktrace
       - name: Prepare APK
         run: |
           mkdir -p release-apks
           cp app/build/outputs/apk/release/app-release.apk release-apks/AzMusic.apk
       - name: Verify this APK upgrades the published app
+        id: apk
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/34.0.0"
@@ -94,14 +95,15 @@ jobs:
           fi
           previous_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_metadata")"
           candidate_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$candidate_metadata")"
-          if [[ ! "$previous_code" =~ ^[0-9]+$ || ! "$candidate_code" =~ ^[0-9]+$ ]] || [ "$candidate_code" -ne "$previous_code" ]; then
-            echo "::error::The candidate APK must use the published versionCode for reversible installation."
+          if [[ ! "$previous_code" =~ ^[0-9]+$ || ! "$candidate_code" =~ ^[0-9]+$ ]] || [ "$candidate_code" -le "$previous_code" ]; then
+            echo "::error::The candidate APK must have a newer versionCode."
             exit 1
           fi
           if [[ "$previous_metadata" != "package: name='com.wavelength.music' "* || "$candidate_metadata" != "package: name='com.wavelength.music' "* ]]; then
             echo "::error::The published and candidate APKs must use the official package ID."
             exit 1
           fi
+          echo "version_code=$candidate_code" >> "$GITHUB_OUTPUT"
       - name: Smoke-test signed upgrade on Android 34
         run: |
           set -euo pipefail
@@ -124,7 +126,21 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: AzMusic-redesign-preview
+          name: AzMusic-redesign-release
           path: release-apks/AzMusic.apk
           retention-days: 30
           compression-level: 0
+      - name: Publish update for the AzMusic updater
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: AzMusic Latest
+          body: |
+            Build number: ${{ steps.apk.outputs.version_code }}
+            Source commit: ${{ github.sha }}
+
+            Refreshed Home, Search, Library, and track cards. Reduced unnecessary Now Playing updates.
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: release-apks/AzMusic.apk
