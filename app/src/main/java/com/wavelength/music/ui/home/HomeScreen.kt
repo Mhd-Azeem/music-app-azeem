@@ -385,51 +385,56 @@ private fun HomeContent(
         QuickAddToPlaylistDialog(track = track, onDismiss = { trackForQuickAdd = null })
     }
 
+    val picks = remember(featuredTracks) { featuredTracks.take(6).chunked(2) }
+    val spotlight = recentlyPlayed.ifEmpty { dailyMixTracks.ifEmpty { featuredTracks } }
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
+        modifier = Modifier.fillMaxSize().padding(padding)
     ) {
-        if (recentlyPlayed.isNotEmpty()) {
-            item(key = "resume-listening") {
-                val track = recentlyPlayed.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                )
-                            )
-                        )
-                        .clickable { onTrackClick(0, recentlyPlayed) }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+        if (spotlight.isNotEmpty()) {
+            item(key = "spotlight") {
+                val track = spotlight.first()
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color(0xFF112C35))
+                        .clickable { onTrackClick(0, spotlight) }
                 ) {
                     AsyncImage(
                         model = track.albumArtUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.matchParentSize()
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Play it again",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.horizontalGradient(listOf(Color(0xFA06131B), Color(0xA006131B), Color(0x4606131B)))
                         )
-                        Text(track.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge)
-                        Text(track.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            if (recentlyPlayed.isEmpty()) "For you" else "Play it again",
+                            color = Color(0xFF91F5D8), style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(track.name, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(track.artistName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play",
+                                tint = Color(0xFF06231D),
+                                modifier = Modifier.size(48.dp).background(Color(0xFF91F5D8), CircleShape).padding(10.dp))
+                            if (spotlight.size > 1) {
+                                TextButton(onClick = { onTrackClick(0, spotlight.shuffled()) }) {
+                                    Text("Shuffle", color = Color.White)
+                                }
+                            }
+                        }
                     }
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 }
             }
         }
@@ -439,13 +444,6 @@ private fun HomeContent(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item {
-                    AssistChip(
-                        onClick = { },
-                        label = { Text("All") },
-                        leadingIcon = { Text("✓") }
-                    )
-                }
                 items(listOf("Tamil", "Hindi", "English", "Malayalam", "Telugu"), key = { it }) { language ->
                     AssistChip(
                         onClick = { onGenreClick(language.lowercase(), language) },
@@ -456,7 +454,7 @@ private fun HomeContent(
         }
 
         if (featuredTracks.isNotEmpty()) item { SectionHeader("Quick picks") }
-        featuredTracks.take(6).chunked(2).forEach { pair ->
+        picks.forEach { pair ->
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),

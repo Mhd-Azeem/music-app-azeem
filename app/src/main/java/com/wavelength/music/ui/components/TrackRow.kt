@@ -60,7 +60,7 @@ fun TrackRow(
         !(onlineAccess ?: rememberOnlineTrackAccess())
 
     val selectionBackground = if (isSelected) {
-        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
     } else {
         Modifier
     }
@@ -80,20 +80,21 @@ fun TrackRow(
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        val artwork = Modifier.size(if (lightweight) 40.dp else 48.dp)
-            .clip(RoundedCornerShape(6.dp))
+        val artwork = Modifier.size(if (lightweight) 40.dp else 54.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
         if (lightweight) {
             Box(artwork, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.MusicNote, contentDescription = null)
             }
         } else {
-            AsyncImage(model = track.albumArtUrl, contentDescription = null, modifier = artwork)
+            AsyncImage(model = track.albumArtUrl, contentDescription = null, modifier = artwork,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

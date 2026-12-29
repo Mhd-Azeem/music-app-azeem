@@ -150,7 +150,16 @@ fun WavelengthTheme(
         ), typography = WavelengthTypography, content = content)
         return
     }
-    val baseScheme = schemeFor(theme, customLiquidAccent)
+    val baseScheme = androidx.compose.runtime.remember(theme, customLiquidAccent) {
+        schemeFor(theme, customLiquidAccent).copy(
+            primary = Color(0xFF80E7CA),
+            onPrimary = Color(0xFF00382E),
+            primaryContainer = Color(0xFF124C41),
+            onPrimaryContainer = Color(0xFFB0FFE7),
+            secondary = Color(0xFFA9CAFF),
+            onSecondary = Color(0xFF102F52)
+        )
+    }
     val appScheme = if (glassmorphismEnabled) {
         baseScheme.copy(
             background = Color.Transparent,
@@ -286,7 +295,7 @@ fun WavelengthTheme(
         )
     }
 
-    val duration = if (animateTransitions) 420 else 0
+    val duration = if (animateTransitions) 240 else 0
     val animatedScheme = appScheme.copy(
         primary = animateColorAsState(appScheme.primary, tween(duration), label = "themePrimary").value,
         secondary = animateColorAsState(appScheme.secondary, tween(duration), label = "themeSecondary").value,

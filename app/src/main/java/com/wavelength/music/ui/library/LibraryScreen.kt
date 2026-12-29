@@ -140,6 +140,7 @@ fun LibraryScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var showBulkAddToPlaylist by remember { mutableStateOf(false) }
+    val counts = listOf(favorites.size, recentlyPlayed.size, playlists.size, deviceSongs.size, downloadedTracks.size)
     val tabs = listOf(
         stringResource(R.string.favorites),
         stringResource(R.string.recently_played),
@@ -334,7 +335,10 @@ fun LibraryScreen(
                     Tab(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
-                        text = { Text(title) }
+                        text = {
+                            val count = counts[index]
+                            Text(if (count > 0) "$title · $count" else title, maxLines = 1)
+                        }
                     )
                 }
             }

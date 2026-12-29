@@ -1,15 +1,15 @@
-name: Publish AzMusic redesign
+name: Build AzMusic Studio
 
 on:
   push:
-    branches: [ui/redesign-2026-12-30]
+    branches: [ui/studio-20261230]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -126,21 +126,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: AzMusic-redesign-release
+          name: AzMusic-Studio
           path: release-apks/AzMusic.apk
           retention-days: 30
           compression-level: 0
-      - name: Publish update for the AzMusic updater
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: latest
-          name: AzMusic Latest
-          body: |
-            Build number: ${{ steps.apk.outputs.version_code }}
-            Source commit: ${{ github.sha }}
-
-            Refreshed Home, Search, Library, and track cards. Reduced unnecessary Now Playing updates.
-          prerelease: false
-          make_latest: true
-          fail_on_unmatched_files: true
-          files: release-apks/AzMusic.apk

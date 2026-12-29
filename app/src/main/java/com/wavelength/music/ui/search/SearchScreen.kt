@@ -164,7 +164,7 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .focusRequester(searchFocusRequester),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(26.dp),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -327,7 +327,7 @@ private fun SearchHistoryList(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Recent searches", style = MaterialTheme.typography.titleSmall)
+                Text("Recent searches", style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = onClearAll) { Text("Clear all") }
             }
         }

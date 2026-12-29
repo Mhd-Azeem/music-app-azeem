@@ -486,7 +486,9 @@ fun NowPlayingScreen(
         )
     }
 
-    val quickAddTrack = quickAddQueueId?.let { state.queue.firstOrNull { entry -> entry.instanceId == it }?.track }
+    val quickAddTrack = remember(state.queue, quickAddQueueId) {
+        quickAddQueueId?.let { id -> state.queue.firstOrNull { it.instanceId == id }?.track }
+    }
     if (quickAddTrack != null) {
         QuickAddToPlaylistDialog(track = quickAddTrack, onDismiss = { quickAddQueueId = null })
     }
@@ -765,7 +767,7 @@ fun NowPlayingScreen(
                                                 scaleY = motionScale
                                                 cameraDistance = if (spatialFloatAlbumArt) 18f else 24f
                                             }
-                                            .clip(if (vinylStyleAlbumArt) CircleShape else RoundedCornerShape(22.dp))
+                                            .clip(if (vinylStyleAlbumArt) CircleShape else RoundedCornerShape(28.dp))
                                             .border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                     )
@@ -954,12 +956,12 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(end = 14.dp, top = 4.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(28.dp))
                                 .background(Color.White.copy(alpha = 0.12f))
                                 .border(
                                     1.dp,
                                     Color.White.copy(alpha = 0.26f),
-                                    RoundedCornerShape(22.dp)
+                                    RoundedCornerShape(28.dp)
                                 )
                                 .clickable { viewModel.smartShuffle() }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1568,7 +1570,7 @@ fun NowPlayingScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (minimal) Text("Up next", style = MaterialTheme.typography.titleSmall)
+                    if (minimal) Text("Up next · ${upcoming.size}", style = MaterialTheme.typography.titleSmall)
                     else TextButton(onClick = { upNextExpandedLatch = true }) { Text("Up next") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ClearUpNextButton(viewModel::clearUpcoming)
