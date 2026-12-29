@@ -366,7 +366,11 @@ fun NowPlayingScreen(
 
     // Bass Zoom uses the continuous decoded-PCM bass level, not the old Beat Bounce onset event.
     // Quiet/low-bass sections therefore stay almost still while strong bass smoothly zooms in.
-    val pcmBassLevel by viewModel.pcmBassLevel.collectAsStateWithLifecycle()
+    val pcmBassLevel = if (bassZoomAlbumArt) {
+        viewModel.pcmBassLevel.collectAsStateWithLifecycle().value
+    } else {
+        0f
+    }
     // Shape the raw bass level so quiet bass produces only a tiny visual vibration,
     // while the strongest kick/bass hits use the full zoom range.
     val normalizedBass = pcmBassLevel.coerceIn(0f, 1f)
@@ -411,7 +415,6 @@ fun NowPlayingScreen(
             recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    val visualizerWaveform by viewModel.visualizerWaveform.collectAsStateWithLifecycle()
     DisposableEffect(needsAudioCapture, hasRecordAudioPermission) {
         viewModel.setVisualizerCaptureEnabled(needsAudioCapture && hasRecordAudioPermission)
         onDispose { viewModel.setVisualizerCaptureEnabled(false) }
@@ -1543,7 +1546,7 @@ fun NowPlayingScreen(
 
             if (!glassmorphismNowPlaying && audioVisualizerEnabled && hasRecordAudioPermission) {
                 AudioVisualizer(
-                    waveform = visualizerWaveform,
+                    waveform = viewModel.visualizerWaveform.collectAsStateWithLifecycle().value,
                     color = accentColor,
                     modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 12.dp)
                 )

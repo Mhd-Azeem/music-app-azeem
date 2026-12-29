@@ -1,0 +1,130 @@
+name: Build AzMusic redesign preview
+
+on:
+  push:
+    branches: [ui/redesign-2026-12-30]
+
+concurrency:
+  group: azmusic-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up JDK 17 with Gradle cache
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Write local.properties
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          if [ -n "$JIOSAAVN_BASE_URL" ]; then echo "JIOSAAVN_BASE_URL=${JIOSAAVN_BASE_URL}" >> local.properties; fi
+        env:
+          JIOSAAVN_BASE_URL: ${{ secrets.JIOSAAVN_BASE_URL }}
+      - name: Grant execute permission
+        run: chmod +x gradlew
+      - name: Prepare permanent signing key
+        env:
+          AZMUSIC_KEYSTORE_BASE64: ${{ secrets.AZMUSIC_KEYSTORE_BASE64 }}
+          AZMUSIC_KEYSTORE_PASSWORD: ${{ secrets.AZMUSIC_KEYSTORE_PASSWORD }}
+          AZMUSIC_KEY_ALIAS: ${{ secrets.AZMUSIC_KEY_ALIAS }}
+          AZMUSIC_KEY_PASSWORD: ${{ secrets.AZMUSIC_KEY_PASSWORD }}
+        run: |
+          if [ -z "$AZMUSIC_KEYSTORE_BASE64" ] || [ -z "$AZMUSIC_KEYSTORE_PASSWORD" ] || [ -z "$AZMUSIC_KEY_ALIAS" ] || [ -z "$AZMUSIC_KEY_PASSWORD" ]; then
+            echo "::error::Production signing is required to install this preview over the published app."
+            exit 1
+          fi
+          echo "$AZMUSIC_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/azmusic-release.jks"
+          echo "AZMUSIC_KEYSTORE_PATH=$RUNNER_TEMP/azmusic-release.jks" >> "$GITHUB_ENV"
+      - name: Read the published app version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download latest --pattern AzMusic.apk --dir "$RUNNER_TEMP"
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          version_code="$("$aapt2" dump badging "$RUNNER_TEMP/AzMusic.apk" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")"
+          [[ "$version_code" =~ ^[1-9][0-9]*$ ]]
+          echo "AZMUSIC_PREVIEW_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+      - name: Build AzMusic preview
+        env:
+          AZMUSIC_KEYSTORE_PASSWORD: ${{ secrets.AZMUSIC_KEYSTORE_PASSWORD }}
+          AZMUSIC_KEY_ALIAS: ${{ secrets.AZMUSIC_KEY_ALIAS }}
+          AZMUSIC_KEY_PASSWORD: ${{ secrets.AZMUSIC_KEY_PASSWORD }}
+        run: GITHUB_RUN_NUMBER="$AZMUSIC_PREVIEW_VERSION_CODE" ./gradlew :app:testDebugUnitTest :app:lint :app:assembleRelease --build-cache --parallel --stacktrace
+      - name: Prepare APK
+        run: |
+          mkdir -p release-apks
+          cp app/build/outputs/apk/release/app-release.apk release-apks/AzMusic.apk
+      - name: Verify this APK upgrades the published app
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [ ! -x "$tools/apksigner" ] || [ ! -x "$tools/aapt2" ]; then
+            tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -1)"
+          fi
+          certificate() {
+            "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+          }
+          apk_metadata() {
+            "$tools/aapt2" dump badging "$1" | sed -n '/^package: /p'
+          }
+          previous="$RUNNER_TEMP/AzMusic.apk"
+          candidate="release-apks/AzMusic.apk"
+          previous_cert="$(certificate "$previous")"
+          candidate_cert="$(certificate "$candidate")"
+          previous_metadata="$(apk_metadata "$previous")"
+          candidate_metadata="$(apk_metadata "$candidate")"
+          printf 'Published APK %s\nCandidate APK %s\nPublished signer %s\nCandidate signer %s\n' \
+            "$previous_metadata" "$candidate_metadata" "$previous_cert" "$candidate_cert"
+          if [ -z "$previous_cert" ] || [ "$previous_cert" != "$candidate_cert" ]; then
+            echo "::error::The candidate does not match the published APK signing certificate."
+            exit 1
+          fi
+          previous_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_metadata")"
+          candidate_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$candidate_metadata")"
+          if [[ ! "$previous_code" =~ ^[0-9]+$ || ! "$candidate_code" =~ ^[0-9]+$ ]] || [ "$candidate_code" -ne "$previous_code" ]; then
+            echo "::error::The candidate APK must use the published versionCode for reversible installation."
+            exit 1
+          fi
+          if [[ "$previous_metadata" != "package: name='com.wavelength.music' "* || "$candidate_metadata" != "package: name='com.wavelength.music' "* ]]; then
+            echo "::error::The published and candidate APKs must use the official package ID."
+            exit 1
+          fi
+      - name: Smoke-test signed upgrade on Android 34
+        run: |
+          set -euo pipefail
+          source .github/scripts/boot-android-ci-device.sh azmusic-upgrade "$RUNNER_TEMP/azmusic-upgrade.log"
+          launch_installed_app() {
+            launcher="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.wavelength.music | tail -1 | tr -d '\r')"
+            [[ "$launcher" == com.wavelength.music/* ]]
+            adb shell am force-stop com.wavelength.music
+            launch_result="$(adb shell am start -W -n "$launcher")"
+            printf '%s\n' "$launch_result"
+            grep -q "^Status: ok" <<< "$launch_result"
+            grep -q "^Activity: com.wavelength.music/" <<< "$launch_result"
+            sleep 3
+            adb shell pidof com.wavelength.music
+          }
+          adb install -g "$RUNNER_TEMP/AzMusic.apk"
+          launch_installed_app
+          adb install -r -g release-apks/AzMusic.apk
+          launch_installed_app
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: AzMusic-redesign-preview
+          path: release-apks/AzMusic.apk
+          retention-days: 30
+          compression-level: 0

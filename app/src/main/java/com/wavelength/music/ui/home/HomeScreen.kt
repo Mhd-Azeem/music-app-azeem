@@ -390,6 +390,50 @@ private fun HomeContent(
             .fillMaxSize()
             .padding(padding)
     ) {
+        if (recentlyPlayed.isNotEmpty()) {
+            item(key = "resume-listening") {
+                val track = recentlyPlayed.first()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            )
+                        )
+                        .clickable { onTrackClick(0, recentlyPlayed) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AsyncImage(
+                        model = track.albumArtUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Play it again",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(track.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge)
+                        Text(track.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                }
+            }
+        }
+
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -411,7 +455,7 @@ private fun HomeContent(
             }
         }
 
-        item { SectionHeader("Quick picks") }
+        if (featuredTracks.isNotEmpty()) item { SectionHeader("Quick picks") }
         featuredTracks.take(6).chunked(2).forEach { pair ->
             item {
                 Row(

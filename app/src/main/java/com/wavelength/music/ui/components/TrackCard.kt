@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -36,16 +37,18 @@ fun TrackCard(
 ) {
     Column(
         modifier = modifier
-            .width(140.dp)
+            .width(148.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
-        Box(modifier = Modifier.size(140.dp)) {
+        Box(modifier = Modifier.size(148.dp)) {
             AsyncImage(
                 model = track.albumArtUrl,
-                contentDescription = track.name,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(140.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(148.dp)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             if (onAddToPlaylistClick != null) {
@@ -53,8 +56,8 @@ fun TrackCard(
                     onClick = onAddToPlaylistClick,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(2.dp)
-                        .size(16.dp)
+                        .padding(4.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
                 ) {
@@ -62,7 +65,7 @@ fun TrackCard(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Add to playlist",
                         tint = Color.White,
-                        modifier = Modifier.size(10.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -71,8 +74,8 @@ fun TrackCard(
                     onClick = onMoreClick,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(2.dp)
-                        .size(16.dp)
+                        .padding(4.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
                 ) {
@@ -80,21 +83,22 @@ fun TrackCard(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "More options",
                         tint = Color.White,
-                        modifier = Modifier.size(10.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
         }
         Text(
             text = track.name,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp)
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp)
         )
         Text(
             text = track.artistName,
             style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 5.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
