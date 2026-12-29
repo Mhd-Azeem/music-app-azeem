@@ -1,0 +1,85 @@
+name: Publish verified Studio APK
+on:
+  push:
+    branches: [release/studio-52626497284]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve tested Studio APK
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/artifacts/18189612174/zip > studio.zip
+          echo '221981dfdf15228720a15b5842a6280fbb4ee024a484b7bf968b3d8d43521a06  studio.zip' | sha256sum -c -
+          unzip studio.zip AzMusic.apk -d release-apks
+          gh release download latest --pattern AzMusic.apk --dir "$RUNNER_TEMP"
+      - name: Verify this APK upgrades the published app
+        id: apk
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [ ! -x "$tools/apksigner" ] || [ ! -x "$tools/aapt2" ]; then
+            tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -1)"
+          fi
+          certificate() {
+            "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'
+          }
+          apk_metadata() {
+            "$tools/aapt2" dump badging "$1" | sed -n '/^package: /p'
+          }
+          previous="$RUNNER_TEMP/AzMusic.apk"
+          candidate="release-apks/AzMusic.apk"
+          previous_cert="$(certificate "$previous")"
+          candidate_cert="$(certificate "$candidate")"
+          previous_metadata="$(apk_metadata "$previous")"
+          candidate_metadata="$(apk_metadata "$candidate")"
+          printf 'Published APK %s\nCandidate APK %s\nPublished signer %s\nCandidate signer %s\n' \
+            "$previous_metadata" "$candidate_metadata" "$previous_cert" "$candidate_cert"
+          if [ -z "$previous_cert" ] || [ "$previous_cert" != "$candidate_cert" ]; then
+            echo "::error::The candidate does not match the published APK signing certificate."
+            exit 1
+          fi
+          previous_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_metadata")"
+          candidate_code="$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$candidate_metadata")"
+          if [[ ! "$previous_code" =~ ^[0-9]+$ || ! "$candidate_code" =~ ^[0-9]+$ ]] || [ "$candidate_code" -le "$previous_code" ]; then
+            echo "::error::The candidate APK must have a newer versionCode."
+            exit 1
+          fi
+          if [[ "$previous_metadata" != "package: name='com.wavelength.music' "* || "$candidate_metadata" != "package: name='com.wavelength.music' "* ]]; then
+            echo "::error::The published and candidate APKs must use the official package ID."
+            exit 1
+          fi
+          echo "version_code=$candidate_code" >> "$GITHUB_OUTPUT"
+      - name: Publish update for the AzMusic updater
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: AzMusic Latest
+          body: |
+            Build number: ${{ steps.apk.outputs.version_code }}
+            Source commit: f33c2b82895e41833fb9ca91cda8c874208c512e
+
+            AzMusic Studio adds Home shuffle, album color transitions, library counts and seek previews.
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: release-apks/AzMusic.apk
+      - name: Verify public updater response
+        env:
+          BUILD: ${{ steps.apk.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..10}; do
+            if curl -fsSL -H 'Cache-Control: no-cache' "https://api.github.com/repos/$GH_REPO/releases/latest" | jq -e --arg build "$BUILD" --arg url "https://github.com/$GH_REPO/releases/download/latest/AzMusic.apk" '(.body | contains("Build number: " + $build)) and any(.assets[]; .browser_download_url == $url and .state == "uploaded")'; then
+              echo "Detected build $BUILD"
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1
