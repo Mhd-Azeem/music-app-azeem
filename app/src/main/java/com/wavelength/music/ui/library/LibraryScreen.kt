@@ -140,7 +140,7 @@ fun LibraryScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var showBulkAddToPlaylist by remember { mutableStateOf(false) }
-    val counts = listOf(favorites.size, recentlyPlayed.size, playlists.size, deviceSongs.size, downloadedTracks.size)
+    val counts = listOf(favorites.size, recentlyPlayed.size, visiblePlaylists.count { it.parentFolderId == currentFolderId }, deviceSongs.size, downloadedTracks.size)
     val tabs = listOf(
         stringResource(R.string.favorites),
         stringResource(R.string.recently_played),
