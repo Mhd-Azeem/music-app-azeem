@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -387,17 +389,20 @@ private fun HomeContent(
 
     val picks = remember(featuredTracks) { featuredTracks.take(6).chunked(2) }
     val spotlight = recentlyPlayed.ifEmpty { dailyMixTracks.ifEmpty { featuredTracks } }
+    var pick by rememberSaveable { mutableStateOf(0) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding)
     ) {
         if (spotlight.isNotEmpty()) {
             item(key = "spotlight") {
-                val track = spotlight.first()
+                val index = pick.coerceIn(0, spotlight.lastIndex)
+                val track = spotlight[index]
+                val accent = MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(Color(0xFF112C35))
-                        .clickable { onTrackClick(0, spotlight) }
+                        .clickable { onTrackClick(index, spotlight) }
                 ) {
                     AsyncImage(
                         model = track.albumArtUrl,
@@ -407,7 +412,7 @@ private fun HomeContent(
                     )
                     Box(
                         Modifier.matchParentSize().background(
-                            Brush.horizontalGradient(listOf(Color(0xFA06131B), Color(0xA006131B), Color(0x4606131B)))
+                            Brush.horizontalGradient(listOf(Color(0xFA06131B), Color(0xCF06131B), Color(0x7506131B)))
                         )
                     )
                     Column(
@@ -416,7 +421,7 @@ private fun HomeContent(
                     ) {
                         Text(
                             if (recentlyPlayed.isEmpty()) "For you" else "Play it again",
-                            color = Color(0xFF91F5D8), style = MaterialTheme.typography.labelLarge
+                            color = accent, style = MaterialTheme.typography.labelLarge
                         )
                         Text(track.name, color = Color.White, style = MaterialTheme.typography.headlineSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -427,10 +432,16 @@ private fun HomeContent(
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Play",
                                 tint = Color(0xFF06231D),
-                                modifier = Modifier.size(48.dp).background(Color(0xFF91F5D8), CircleShape).padding(10.dp))
+                                modifier = Modifier.size(48.dp).background(accent, CircleShape).padding(10.dp))
                             if (spotlight.size > 1) {
                                 TextButton(onClick = { onTrackClick(0, spotlight.shuffled()) }) {
                                     Text("Shuffle", color = Color.White)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text("${index + 1} / ${spotlight.size}", color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                IconButton(onClick = { pick = (index + 1) % spotlight.size }) {
+                                    Icon(Icons.Filled.SkipNext, contentDescription = "Preview next pick", tint = Color.White)
                                 }
                             }
                         }

@@ -151,11 +151,12 @@ fun WavelengthTheme(
         return
     }
     val baseScheme = androidx.compose.runtime.remember(theme, customLiquidAccent) {
+        val accent = customLiquidAccent ?: Color(0xFF80E7CA)
         schemeFor(theme, customLiquidAccent).copy(
-            primary = Color(0xFF80E7CA),
-            onPrimary = Color(0xFF00382E),
-            primaryContainer = Color(0xFF124C41),
-            onPrimaryContainer = Color(0xFFB0FFE7),
+            primary = accent,
+            onPrimary = Color(0xFF08141C),
+            primaryContainer = androidx.compose.ui.graphics.lerp(Color(0xFF07111B), accent, 0.26f),
+            onPrimaryContainer = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.65f),
             secondary = Color(0xFFA9CAFF),
             onSecondary = Color(0xFF102F52)
         )

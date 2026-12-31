@@ -145,6 +145,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".IconOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_orbit"
+            android:roundIcon="@drawable/ic_launcher_orbit"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity-alias
             android:name=".IconPlayButton"

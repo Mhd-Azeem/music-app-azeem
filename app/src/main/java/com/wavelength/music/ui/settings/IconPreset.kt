@@ -11,6 +11,7 @@ enum class IconPreset(val aliasSuffix: String, val label: String) {
     VINYL(".IconVinyl", "Vinyl"),
     EQUALIZER(".IconEqualizer", "Equalizer"),
     WAVEFORM(".IconWaveform", "Waveform"),
+    ORBIT(".IconOrbit", "Orbit"),
     NOTE(".IconNote", "Note"),
     PLAY_BUTTON(".IconPlayButton", "Play Button"),
     LETTER_A_PURPLE(".IconLetterAPurple", "A Purple"),

@@ -80,6 +80,15 @@ fun AppBackground(
 }
 
 fun wallpaperBrush(wallpaper: BuiltInWallpaper): Brush = when (wallpaper) {
+    BuiltInWallpaper.EMBER -> Brush.verticalGradient(
+        listOf(Color(0xFF993F36), Color(0xFF481C31), Color(0xFF100C16), Color(0xFF09090F))
+    )
+    BuiltInWallpaper.TIDAL -> Brush.radialGradient(
+        listOf(Color(0xFF168E89), Color(0xFF103351), Color(0xFF05091B))
+    )
+    BuiltInWallpaper.IRIS -> Brush.linearGradient(
+        listOf(Color(0xFF18112F), Color(0xFF674AA4), Color(0xFF243374), Color(0xFF040819))
+    )
     BuiltInWallpaper.DEFAULT -> Brush.linearGradient(
         listOf(
             Color(0xFF020617),

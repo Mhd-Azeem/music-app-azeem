@@ -22,6 +22,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import com.wavelength.music.ui.components.rememberOnlineTrackAccess
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -119,7 +123,7 @@ fun LibraryScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
-    var currentFolderId by remember { mutableStateOf<Long?>(null) }
+    var currentFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
     var trackForMenu by remember { mutableStateOf<Track?>(null) }
     var trackForQuickAdd by remember { mutableStateOf<Track?>(null) }
     val scope = rememberCoroutineScope()
@@ -152,7 +156,7 @@ fun LibraryScreen(
     LaunchedEffect(selectedTab) {
         selectionMode = false
         selectedIds = emptySet()
-        currentFolderId = null
+        if (selectedTab != 2) currentFolderId = null
     }
 
     val currentTracks = when (selectedTab) {
@@ -629,7 +633,14 @@ private fun PlaylistList(
             confirmButton = { TextButton(onClick = { onDelete(item.id); deleteTarget = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } })
     }
-    val visible = playlists.filter { it.parentFolderId == currentFolderId }
+    var filter by rememberSaveable(currentFolderId) { mutableStateOf("") }
+    var order by rememberSaveable { mutableIntStateOf(0) }
+    val entries = remember(playlists, currentFolderId) {
+        playlists.filter { it.parentFolderId == currentFolderId }
+    }
+    val visible = remember(entries, filter, order) {
+        browsePlaylists(entries, filter, order)
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         if (currentFolderId != null) {
             val folderName = playlists.firstOrNull { it.id == currentFolderId }?.name.orEmpty()
@@ -650,8 +661,26 @@ private fun PlaylistList(
                 )
             }
         }
+        if (entries.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = filter, onValueChange = { filter = it },
+                    modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(22.dp),
+                    placeholder = { Text("Find by name", maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (filter.isEmpty()) null else {
+                        { IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Close, "Clear filter") } }
+                    })
+                TextButton(onClick = { order = (order + 1) % 3 }) {
+                    Icon(Icons.Filled.Sort, contentDescription = "Change order")
+                    Text(listOf("Default", "A–Z", "Tracks")[order])
+                }
+            }
+        }
         if (visible.isEmpty()) {
-            val message = if (currentFolderId == null) {
+            val message = if (entries.isNotEmpty()) {
+                "No matches. Try a shorter name."
+            } else if (currentFolderId == null) {
                 "No playlists yet — tap + to create one"
             } else {
                 "This folder is empty — tap + to add a playlist here"
@@ -669,13 +698,12 @@ private fun PlaylistList(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (playlist.isFolder) {
-                            Icon(
-                                Icons.Filled.Folder,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 12.dp)
-                            )
+                        Box(Modifier.padding(end = 12.dp).size(44.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Icon(if (playlist.isFolder) Icons.Filled.Folder else Icons.Filled.QueueMusic,
+                                contentDescription = if (playlist.isFolder) "Folder" else "Playlist",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

@@ -204,7 +204,9 @@ fun SearchScreen(
         }
 
         val visibleTracks = (results as? ScreenState.Success)?.data.orEmpty()
-        val languages = viewModel.availableLanguages(visibleTracks)
+        val languages = remember(visibleTracks, selectedLanguage) {
+            (viewModel.availableLanguages(visibleTracks) + selectedLanguage).distinct()
+        }
         val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
 
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -213,7 +215,8 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(languages, key = { it }) { language ->
-                    AssistChip(
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedLanguage == language,
                         onClick = { viewModel.selectLanguage(language) },
                         label = { Text(language) },
                         leadingIcon = if (selectedLanguage == language) {
@@ -240,8 +243,9 @@ fun SearchScreen(
                 )
                 is ScreenState.Success -> {
                     val tracks = viewModel.filteredTracks(state.data)
-                    val groups = remember(tracks, minimal) {
-                        if (minimal) tracks.map { listOf(it) } else groupSongVersions(tracks)
+                    var separateVersions by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    val groups = remember(tracks, minimal, separateVersions) {
+                        if (minimal || separateVersions) tracks.map { listOf(it) } else groupSongVersions(tracks)
                     }
                     var expanded by remember(query, selectedLanguage) { mutableStateOf(emptySet<String>()) }
                     val positions = remember(tracks) { tracks.withIndex().associate { it.value.id to it.index } }
@@ -262,6 +266,16 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         state = listState
                     ) {
+                        if (!minimal) item(key = "search:display", contentType = "display") {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("${tracks.size} songs", modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleSmall)
+                                TextButton(onClick = { separateVersions = !separateVersions }) {
+                                    Text(if (separateVersions) "Group versions" else "List all versions")
+                                }
+                            }
+                        }
                         for (group in groups) {
                             val id = group.first().id
                             val open = id in expanded

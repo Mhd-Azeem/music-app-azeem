@@ -2,7 +2,7 @@ name: Build AzMusic Studio
 
 on:
   push:
-    branches: [release/mini-controls-786]
+    branches: [release/azmusic-20270101]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
@@ -32,6 +32,8 @@ jobs:
           if [ -n "$JIOSAAVN_BASE_URL" ]; then echo "JIOSAAVN_BASE_URL=${JIOSAAVN_BASE_URL}" >> local.properties; fi
         env:
           JIOSAAVN_BASE_URL: ${{ secrets.JIOSAAVN_BASE_URL }}
+      - name: Run existing backend regression tests
+        run: node --test activation-backend/security.test.mjs
       - name: Grant execute permission
         run: chmod +x gradlew
       - name: Prepare permanent signing key
@@ -140,7 +142,7 @@ jobs:
           body: |
             Build number: ${{ steps.apk.outputs.version_code }}
             Source commit: ${{ github.sha }}
-            Centered mini-player controls and restored the previous song button.
+            Browse Home picks, search and sort playlists, switch song version views and personalize accents, wallpapers and launcher icon.
           files: release-apks/AzMusic.apk
           fail_on_unmatched_files: true
       - name: Verify updater metadata

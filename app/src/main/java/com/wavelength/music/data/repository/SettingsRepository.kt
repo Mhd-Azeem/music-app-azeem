@@ -26,7 +26,10 @@ enum class BuiltInWallpaper(val label: String) {
     NEON("Neon Glow"),
     SUNSET_GLOW("Sunset Glow"),
     OCEAN_SHINE("Ocean Shine"),
-    PURPLE_SHINE("Purple Shine")
+    PURPLE_SHINE("Purple Shine"),
+    EMBER("Ember"),
+    TIDAL("Tidal"),
+    IRIS("Iris")
 }
 
 
@@ -474,7 +477,7 @@ class SettingsRepository @Inject constructor(
      * icon is ever active at a time. */
     private fun applyIconPreset(preset: IconPreset) {
         val packageManager = context.packageManager
-        IconPreset.entries.forEach { candidate ->
+        (listOf(preset) + IconPreset.entries.filterNot { it == preset }).forEach { candidate ->
             val newState = if (candidate == preset) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             } else {

@@ -654,28 +654,30 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "AzMusic Brand Color") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF19B5FE))
-                                .border(2.dp, Color(0xFF53E8FF).copy(alpha = 0.70f), CircleShape)
-                        )
-                        Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text("Electric Blue • #19B5FE")
-                            Text(
-                                "Permanent AzMusic accent for playing, selected and actionable controls.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                SettingsSection(title = "Accent color") {
+                    val accents = remember {
+                        listOf("Sky" to 0xFF19B5FE, "Mint" to 0xFF80E7CA, "Honey" to 0xFFFFC876,
+                            "Orchid" to 0xFFC5ADFF, "Coral" to 0xFFFF9D94, "Ice" to 0xFFE5F3FF)
+                    }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(accents, key = { it.first }) { (name, value) ->
+                            val selected = settings.customAccentArgb == value.toInt() && !settings.dynamicThemeFromAlbumArt
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    viewModel.setDynamicThemeFromAlbumArt(false)
+                                    viewModel.setCustomAccentArgb(value.toInt())
+                                },
+                                leadingIcon = { Box(Modifier.size(18.dp).background(Color(value), CircleShape)) },
+                                label = { Text(if (selected) "✓ $name" else name) }
                             )
                         }
+                    }
+                    if (settings.dynamicThemeFromAlbumArt) {
+                        Text("Following album art. Pick a color to keep it fixed.",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1818,6 +1820,7 @@ private fun IconPresetOption(preset: IconPreset, selected: Boolean, onClick: () 
         IconPreset.VINYL -> R.drawable.ic_launcher_vinyl
         IconPreset.EQUALIZER -> R.drawable.ic_launcher_equalizer
         IconPreset.WAVEFORM -> R.drawable.ic_launcher_waveform
+        IconPreset.ORBIT -> R.drawable.ic_launcher_orbit
         IconPreset.NOTE -> R.drawable.ic_launcher_note
         IconPreset.PLAY_BUTTON -> R.drawable.ic_launcher_play_button
         IconPreset.LETTER_A_PURPLE -> R.drawable.ic_launcher_letter_a_purple

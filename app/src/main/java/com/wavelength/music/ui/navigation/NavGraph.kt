@@ -217,10 +217,10 @@ fun WavelengthNavHost(
                                     navController.navigate(screen.route) {
                                         popUpTo(navController.graph.startDestinationId) {
                                             inclusive = false
-                                            saveState = false
+                                            saveState = true
                                         }
                                         launchSingleTop = true
-                                        restoreState = false
+                                        restoreState = true
                                     }
                                 }
                             }
@@ -290,9 +290,9 @@ fun WavelengthNavHost(
                         onSwipeToSearch = {
                             if (navController.currentDestination?.route != Screen.Search.route) {
                                 navController.navigate(Screen.Search.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
                                     launchSingleTop = true
-                                    restoreState = minimal
+                                    restoreState = true
                                 }
                             }
                         }
@@ -310,18 +310,18 @@ fun WavelengthNavHost(
                         onSwipeToLibrary = {
                             if (navController.currentDestination?.route != Screen.Library.route) {
                                 navController.navigate(Screen.Library.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
                                     launchSingleTop = true
-                                    restoreState = minimal
+                                    restoreState = true
                                 }
                             }
                         },
                         onSwipeToHome = {
                             if (navController.currentDestination?.route != Screen.Home.route) {
                                 navController.navigate(Screen.Home.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
                                     launchSingleTop = true
-                                    restoreState = minimal
+                                    restoreState = true
                                 }
                             }
                         }
@@ -341,9 +341,9 @@ fun WavelengthNavHost(
                         onSwipeToSearch = {
                             if (navController.currentDestination?.route != Screen.Search.route) {
                                 navController.navigate(Screen.Search.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = minimal }
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
                                     launchSingleTop = true
-                                    restoreState = minimal
+                                    restoreState = true
                                 }
                             }
                         }

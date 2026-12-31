@@ -37,6 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
@@ -134,9 +136,9 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(
                 artworkUrl,
-                settings.visualThemeMode
+                settings.dynamicThemeFromAlbumArt
             ) {
-                albumAdaptiveAccent = if (settings.visualThemeMode == VisualThemeMode.ALBUM_ADAPTIVE) {
+                albumAdaptiveAccent = if (settings.dynamicThemeFromAlbumArt) {
                     loadAppAlbumAccent(this@MainActivity, artworkUrl)
                 } else {
                     null
@@ -173,7 +175,15 @@ class MainActivity : ComponentActivity() {
 
             // Keep AzMusic's brand accent constant across every theme. Album-adaptive colors may
             // still influence ambient backgrounds, but controls/selection/playback identity stay blue.
-            val targetAccent = AzMusicBlue
+            val rawAccent = albumAdaptiveAccent.takeIf { settings.dynamicThemeFromAlbumArt }
+                ?: Color(settings.customAccentArgb)
+            val targetAccent = remember(rawAccent) {
+                var readable = rawAccent.copy(alpha = 1f)
+                while (readable.luminance() < 0.40f) {
+                    readable = androidx.compose.ui.graphics.lerp(readable, Color.White, 0.12f)
+                }
+                readable
+            }
             val animatedAccent by animateColorAsState(
                 targetValue = targetAccent,
                 animationSpec = tween(if (settings.animateThemeTransitions) 500 else 0),
@@ -182,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
             WavelengthTheme(
                 theme = settings.theme,
-                customLiquidAccent = animatedAccent,
+                customLiquidAccent = targetAccent,
                 glassmorphismEnabled = settings.visualThemeMode == VisualThemeMode.GLASSMORPHISM,
                 neomorphismEnabled = settings.visualThemeMode == VisualThemeMode.NEOMORPHISM,
                 amoledEnabled = settings.visualThemeMode == VisualThemeMode.AMOLED,
@@ -193,37 +203,12 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     OfflineBanner()
-                    val auroraColors = if (settings.visualThemeMode == VisualThemeMode.AURORA) {
-                    val aurora = rememberInfiniteTransition(label = "auroraTheme")
-                    val auroraA by aurora.animateColor(
-                        initialValue = Color(0xFF0A2342),
-                        targetValue = Color(0xFF4C1D95),
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(4200),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "auroraA"
-                    )
-                    val auroraB by aurora.animateColor(
-                        initialValue = Color(0xFF0E7490),
-                        targetValue = Color(0xFF312E81),
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(5200),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "auroraB"
-                    )
-
-                    auroraA to auroraB
-                    } else Color.Black to Color.Black
-                    val auroraA = auroraColors.first
-                    val auroraB = auroraColors.second
                     val bgTopTarget = when (settings.visualThemeMode) {
                         VisualThemeMode.GLASSMORPHISM -> animatedAccent.copy(alpha = 0.32f)
                         VisualThemeMode.NEOMORPHISM -> Color(0xFF303846)
                         VisualThemeMode.AMOLED -> Color.Black
                         VisualThemeMode.ALBUM_ADAPTIVE -> Color.Transparent
-                        VisualThemeMode.AURORA -> auroraA
+                        VisualThemeMode.AURORA -> Color(0xFF0A2342)
                         VisualThemeMode.LIQUID -> animatedAccent.copy(alpha = 0.22f)
                         VisualThemeMode.SOLID -> Color.Black
                     }
@@ -232,7 +217,7 @@ class MainActivity : ComponentActivity() {
                         VisualThemeMode.NEOMORPHISM -> Color(0xFF1B2029)
                         VisualThemeMode.AMOLED -> Color.Black
                         VisualThemeMode.ALBUM_ADAPTIVE -> Color.Transparent
-                        VisualThemeMode.AURORA -> auroraB
+                        VisualThemeMode.AURORA -> Color(0xFF312E81)
                         VisualThemeMode.LIQUID -> Color(0xFF101522)
                         VisualThemeMode.SOLID -> Color.Black
                     }
@@ -291,20 +276,16 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             VisualThemeMode.ALBUM_ADAPTIVE -> Unit
-                            VisualThemeMode.AURORA -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(
-                                                    auroraA.copy(alpha = 0.56f),
-                                                    Color.Transparent,
-                                                    auroraB.copy(alpha = 0.52f)
-                                                )
-                                            )
-                                        )
+                            VisualThemeMode.AURORA -> if (settings.animateThemeTransitions) {
+                                val aurora = rememberInfiniteTransition(label = "aurora")
+                                val glow by aurora.animateColor(
+                                    initialValue = Color(0x802AC2BD), targetValue = Color(0x907B47C6),
+                                    animationSpec = infiniteRepeatable(tween(5600), RepeatMode.Reverse),
+                                    label = "glow"
                                 )
+                                Box(Modifier.fillMaxSize().drawBehind {
+                                    drawRect(Brush.linearGradient(listOf(glow, Color.Transparent)))
+                                })
                             }
                             VisualThemeMode.AMOLED, VisualThemeMode.SOLID -> Unit
                         }
@@ -391,6 +372,7 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 val request = ImageRequest.Builder(context)
                     .data(url)
+                    .size(128, 128)
                     .allowHardware(false)
                     .build()
                 val drawable = Coil.imageLoader(context).execute(request).drawable ?: return@runCatching null
