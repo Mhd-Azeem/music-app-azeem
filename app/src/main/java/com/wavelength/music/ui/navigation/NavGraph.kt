@@ -158,7 +158,7 @@ fun WavelengthNavHost(
         bottomBar = {
             if (showChrome) {
                 Column {
-                    val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
+                    val playbackState = playerViewModel.state.collectAsStateWithLifecycle()
                     MiniPlayerBar(
                         minimal = settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.MINIMAL,
                         state = playbackState,

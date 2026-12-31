@@ -132,6 +132,12 @@ jobs:
           path: release-apks/AzMusic.apk
           retention-days: 30
           compression-level: 0
+      - name: Check that the published APK has not changed during the build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download latest --pattern AzMusic.apk --dir "$RUNNER_TEMP/current"
+          cmp "$RUNNER_TEMP/AzMusic.apk" "$RUNNER_TEMP/current/AzMusic.apk"
       - name: Publish signed update
         uses: softprops/action-gh-release@v3
         with:
@@ -147,11 +153,20 @@ jobs:
           fail_on_unmatched_files: true
       - name: Verify updater metadata
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD: ${{ steps.apk.outputs.version_code }}
         run: |
+          set -euo pipefail
+          expected_url="https://github.com/$GITHUB_REPOSITORY/releases/download/latest/AzMusic.apk"
           for attempt in {1..12}; do
-            if curl -fsSL -H 'Cache-Control: no-cache' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg build "$BUILD" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/latest/AzMusic.apk" '(.body | contains("Build number: " + $build)) and any(.assets[]; .browser_download_url == $url and .state == "uploaded")'; then
-              echo "Detected build $BUILD"
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg build "$BUILD" --arg url "$expected_url" '
+              .tag_name == "latest" and .draft == false and .prerelease == false and
+              ((.body | capture("Build number: *(?<number>[0-9]+)").number) == $build) and
+              (.body | contains(env.GITHUB_SHA)) and
+              any(.assets[]; .name == "AzMusic.apk" and .browser_download_url == $url and .state == "uploaded")'; then
+              curl -fsSL --retry 3 "$expected_url" -o "$RUNNER_TEMP/public.apk"
+              cmp release-apks/AzMusic.apk "$RUNNER_TEMP/public.apk"
+              echo "Detected build $BUILD and verified identical public APK"
               exit 0
             fi
             sleep 5

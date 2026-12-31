@@ -173,8 +173,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Keep AzMusic's brand accent constant across every theme. Album-adaptive colors may
-            // still influence ambient backgrounds, but controls/selection/playback identity stay blue.
             val rawAccent = albumAdaptiveAccent.takeIf { settings.dynamicThemeFromAlbumArt }
                 ?: Color(settings.customAccentArgb)
             val targetAccent = remember(rawAccent) {

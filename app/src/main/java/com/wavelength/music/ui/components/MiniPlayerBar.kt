@@ -48,10 +48,12 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.hazeChild
 
+private data class MiniControls(val track: com.wavelength.music.data.model.Track?, val playing: Boolean, val buffering: Boolean)
+
 @OptIn(ExperimentalHazeApi::class)
 @Composable
 fun MiniPlayerBar(
-    state: PlaybackUiState,
+    state: androidx.compose.runtime.State<PlaybackUiState>,
     onClick: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -64,7 +66,15 @@ fun MiniPlayerBar(
     minimal: Boolean = false,
     visualThemeMode: VisualThemeMode = VisualThemeMode.SOLID
 ) {
-    val track = state.currentTrack ?: return
+    // Only progress needs position ticks. Keep artwork and transport controls stable during playback.
+    val controls = androidx.compose.runtime.remember(state) {
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy<MiniControls>()) {
+            val current = state.value
+            MiniControls(current.currentTrack, current.isPlaying, current.isBuffering)
+        }
+    }
+    val (track, playing, buffering) = controls.value
+    if (track == null) return
     val trackTransitionSpec: FiniteAnimationSpec<Float> = if (trackTransitionEnabled) {
         tween(trackTransitionDurationMs)
     } else {
@@ -137,8 +147,11 @@ fun MiniPlayerBar(
         shape = shape
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (minimal) LinearProgressIndicator(
-                progress = { if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
+            LinearProgressIndicator(
+                progress = {
+                    val current = state.value
+                    if (current.durationMs > 0) (current.positionMs.toFloat() / current.durationMs).coerceIn(0f, 1f) else 0f
+                },
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -195,12 +208,12 @@ fun MiniPlayerBar(
                             )
                         ) {
                             Icon(
-                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                contentDescription = if (state.isPlaying) "Pause" else "Play"
+                                contentDescription = if (playing) "Pause" else "Play"
                             )
                         }
-                        if (state.isBuffering) {
+                        if (buffering) {
                             CircularProgressIndicator(modifier = Modifier.size(46.dp), strokeWidth = 2.dp)
                         }
                     }
