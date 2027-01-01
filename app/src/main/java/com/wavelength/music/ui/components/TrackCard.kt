@@ -38,7 +38,7 @@ fun TrackCard(
     Column(
         modifier = modifier
             .width(148.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.size(148.dp)) {
@@ -48,7 +48,7 @@ fun TrackCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(148.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             )
             if (onAddToPlaylistClick != null) {
@@ -59,7 +59,7 @@ fun TrackCard(
                         .padding(4.dp)
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.Black.copy(alpha = 0.54f))
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
@@ -77,7 +77,7 @@ fun TrackCard(
                         .padding(4.dp)
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.Black.copy(alpha = 0.54f))
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,

@@ -108,6 +108,7 @@ fun HomeScreen(
         InstantHome(viewModel, onTrackClick, onSettingsClick, onStatisticsClick, onPlaylistClick, onSearchClick, onSwipeToSearch, onOpenRadio)
         return
     }
+    val mood by viewModel.mood.collectAsStateWithLifecycle()
     val featured by viewModel.featured.collectAsStateWithLifecycle()
     val suggested by viewModel.suggested.collectAsStateWithLifecycle()
     val recentListeningMixes by viewModel.recentListeningMixes.collectAsStateWithLifecycle()
@@ -130,96 +131,12 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val header = experienceHeaderStyle(settings.visualThemeMode)
-                val headerBrush = header.brush
-                val headerShape = header.shape
-                val headerBorder = header.border
-                val headerElevation = header.elevation
-                val settingsShape = when (settings.visualThemeMode) {
-                    VisualThemeMode.SOLID -> RoundedCornerShape(10.dp)
-                    VisualThemeMode.LIQUID -> RoundedCornerShape(26.dp)
-                    VisualThemeMode.GLASSMORPHISM -> CircleShape
-                    VisualThemeMode.NEOMORPHISM -> RoundedCornerShape(16.dp)
-                    VisualThemeMode.AMOLED -> RoundedCornerShape(2.dp)
-                    VisualThemeMode.ALBUM_ADAPTIVE -> RoundedCornerShape(18.dp)
-                    VisualThemeMode.AURORA -> CircleShape
-                }
-
-                StyledExperienceSwitcher(settings.visualThemeMode, onSwitch = onOpenRadio, style = header)
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Box(
-                    modifier = Modifier
-                        .shadow(
-                            headerElevation,
-                            headerShape,
-                            ambientColor = if (settings.visualThemeMode == VisualThemeMode.AURORA) Color(0xFF7C3AED) else Color.Black,
-                            spotColor = if (settings.visualThemeMode == VisualThemeMode.ALBUM_ADAPTIVE) MaterialTheme.colorScheme.primary else Color.Black
-                        )
-                        .clip(headerShape)
-                        .background(headerBrush)
-                        .border(
-                            if (settings.visualThemeMode == VisualThemeMode.AMOLED) 1.dp else 1.3.dp,
-                            headerBorder,
-                            headerShape
-                        )
-                        .clickable(onClick = onStatisticsClick)
-                        .padding(
-                            horizontal = when (settings.visualThemeMode) {
-                                VisualThemeMode.AMOLED, VisualThemeMode.SOLID -> 13.dp
-                                else -> 17.dp
-                            },
-                            vertical = when (settings.visualThemeMode) {
-                                VisualThemeMode.AMOLED -> 9.dp
-                                else -> 11.dp
-                            }
-                        )
-                ) {
-                    Text(
-                        "Stats",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(
-                            when (settings.visualThemeMode) {
-                                VisualThemeMode.AMOLED -> 44.dp
-                                VisualThemeMode.AURORA -> 52.dp
-                                else -> 48.dp
-                            }
-                        )
-                        .shadow(
-                            headerElevation,
-                            settingsShape,
-                            ambientColor = if (settings.visualThemeMode == VisualThemeMode.AURORA) Color(0xFF7C3AED) else Color.Black,
-                            spotColor = if (settings.visualThemeMode == VisualThemeMode.ALBUM_ADAPTIVE) MaterialTheme.colorScheme.primary else Color.Black
-                        )
-                        .clip(settingsShape)
-                        .background(headerBrush)
-                        .border(
-                            if (settings.visualThemeMode == VisualThemeMode.AMOLED) 1.dp else 1.3.dp,
-                            headerBorder,
-                            settingsShape
-                        )
-                        .clickable(onClick = onSettingsClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = "Settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(
-                            when (settings.visualThemeMode) {
-                                VisualThemeMode.AMOLED -> 22.dp
-                                VisualThemeMode.AURORA -> 27.dp
-                                else -> 25.dp
-                            }
-                        )
-                    )
+                Text("AzMusic", style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f), maxLines = 1)
+                TextButton(onClick = onOpenRadio) { Text("Radio") }
+                TextButton(onClick = onStatisticsClick) { Text("Stats") }
+                IconButton(onClick = onSettingsClick) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
                 }
             }
         }
@@ -247,7 +164,10 @@ fun HomeScreen(
                 )
             }
         ) {
-            when (val state = featured) {
+            val fallback = recentlyPlayed.ifEmpty { recentlyAdded }.ifEmpty { mostPlayed }
+            val homeState = if (featured !is ScreenState.Success && fallback.isNotEmpty())
+                ScreenState.Success(fallback) else featured
+            when (val state = homeState) {
                 is ScreenState.Loading -> LoadingView(modifier = Modifier.padding(padding))
                 is ScreenState.Error -> ErrorView(
                     onRetry = viewModel::loadFeatured,
@@ -258,6 +178,8 @@ fun HomeScreen(
                 is ScreenState.Success -> HomeContent(
                     padding = padding,
                     featuredTracks = state.data,
+                    mood = mood,
+                    chooseMood = viewModel::chooseMood,
                     suggestedTracks = (suggested as? ScreenState.Success)?.data.orEmpty(),
                     recentListeningMixes = recentListeningMixes,
                     dailyMixTracks = (dailyMix as? ScreenState.Success)?.data.orEmpty(),
@@ -355,6 +277,8 @@ private fun InstantHome(
 private fun HomeContent(
     padding: PaddingValues,
     featuredTracks: List<Track>,
+    mood: MoodShelf,
+    chooseMood: (Mood?) -> Unit,
     suggestedTracks: List<Track>,
     recentListeningMixes: List<RecentListeningMix>,
     dailyMixTracks: List<Track>,
@@ -387,166 +311,113 @@ private fun HomeContent(
         QuickAddToPlaylistDialog(track = track, onDismiss = { trackForQuickAdd = null })
     }
 
-    val picks = remember(featuredTracks) { featuredTracks.take(6).chunked(2) }
-    val spotlight = recentlyPlayed.ifEmpty { dailyMixTracks.ifEmpty { featuredTracks } }
-    var pick by rememberSaveable { mutableStateOf(0) }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding)
-    ) {
-        if (spotlight.isNotEmpty()) {
-            item(key = "spotlight") {
-                val index = pick.coerceIn(0, spotlight.lastIndex)
-                val track = spotlight[index]
-                val accent = MaterialTheme.colorScheme.primary
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF112C35))
-                        .clickable { onTrackClick(index, spotlight) }
-                ) {
-                    AsyncImage(
-                        model = track.albumArtUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                    Box(
-                        Modifier.matchParentSize().background(
-                            Brush.horizontalGradient(listOf(Color(0xFA06131B), Color(0xCF06131B), Color(0x7506131B)))
-                        )
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            if (recentlyPlayed.isEmpty()) "For you" else "Play it again",
-                            color = accent, style = MaterialTheme.typography.labelLarge
-                        )
-                        Text(track.name, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(track.artistName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play",
-                                tint = Color(0xFF06231D),
-                                modifier = Modifier.size(48.dp).background(accent, CircleShape).padding(10.dp))
-                            if (spotlight.size > 1) {
-                                TextButton(onClick = { onTrackClick(0, spotlight.shuffled()) }) {
-                                    Text("Shuffle", color = Color.White)
-                                }
-                                Spacer(Modifier.weight(1f))
-                                Text("${index + 1} / ${spotlight.size}", color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                                IconButton(onClick = { pick = (index + 1) % spotlight.size }) {
-                                    Icon(Icons.Filled.SkipNext, contentDescription = "Preview next pick", tint = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
+    val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val familiar = remember(recentlyPlayed, recentlyAdded, mostPlayed) {
+        (recentlyPlayed + mostPlayed + recentlyAdded).distinctBy { it.id }
+    }
+    val candidates = remember(suggestedTracks, dailyMixTracks, featuredTracks, topCharts, topArtistTracks) {
+        suggestedTracks + dailyMixTracks + featuredTracks + topArtistTracks?.second.orEmpty() + topCharts.values.flatten()
+    }
+    val discovery = remember(candidates, familiar, recentlyAdded, recentlyPlayed, mostPlayed, day) {
+        rankDiscovery(candidates, recentlyPlayed, recentlyAdded, mostPlayed, day)
+    }
+    val moodTracks = remember(mood.tracks, recentlyPlayed, recentlyAdded, mostPlayed, day) {
+        rankDiscovery(mood.tracks, recentlyPlayed, recentlyAdded, mostPlayed, day, freshOnly = false)
+    }
+    val personal = remember(discovery, familiar) {
+        discovery.chunked(2).flatMapIndexed { index, pair -> listOfNotNull(familiar.getOrNull(index)) + pair }
+            .ifEmpty { familiar }
+    }
+    val active = moodTracks.ifEmpty { personal }.ifEmpty { featuredTracks }
+    val shortcuts = if (moodTracks.isNotEmpty()) moodTracks else familiar.ifEmpty { active }
+    val mixes = remember(personal, discovery, mostPlayed, recentlyAdded, moodTracks, mood.mood, recentListeningMixes) {
+        buildList<Pair<String, List<Track>>> {
+            if (moodTracks.isNotEmpty()) add("${mood.mood?.label} mix" to moodTracks)
+            if (personal.isNotEmpty()) add("Your mix" to personal)
+            if (discovery.isNotEmpty() && discovery != personal) add("Discover" to discovery)
+            if (mostPlayed.isNotEmpty()) add("On repeat" to mostPlayed)
+            if (recentlyAdded.isNotEmpty()) add("Liked songs" to recentlyAdded)
+            recentListeningMixes.filter { it.tracks.isNotEmpty() }.forEach {
+                add(it.seedArtist.substringBefore(',') + " mix" to it.tracks)
             }
         }
-
-        item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(listOf("Tamil", "Hindi", "English", "Malayalam", "Telugu"), key = { it }) { language ->
-                    AssistChip(
-                        onClick = { onGenreClick(language.lowercase(), language) },
-                        label = { Text(language) }
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        item(key = "moods") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf<Mood?>(null) + Mood.entries, key = { it?.name ?: "personal" }) { choice ->
+                    androidx.compose.material3.FilterChip(
+                        selected = mood.mood == choice, onClick = { chooseMood(choice) },
+                        shape = CircleShape, label = { Text(choice?.label ?: "For you") },
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary)
                     )
                 }
             }
         }
-
-        if (featuredTracks.isNotEmpty()) item { SectionHeader("Quick picks") }
-        picks.forEach { pair ->
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    pair.forEach { track ->
-                        QuickTrackTile(
-                            track = track,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                val index = featuredTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-                                onTrackClick(index, featuredTracks)
-                            }
-                        )
-                    }
-                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                }
-            }
+        if (mood.loading) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (mood.mood != null && !mood.loading && moodTracks.isEmpty()) item {
+            TextButton(onClick = { chooseMood(mood.mood) }) { Text("Mix unavailable · Tap to retry") }
         }
-
-        val starterTracks = if (dailyMixTracks.isNotEmpty()) dailyMixTracks else featuredTracks
-        if (starterTracks.isNotEmpty()) {
-            item { SectionHeader("To get you started") }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(starterTracks.take(10), key = { _, track -> "starter:" + track.id }) { index, track ->
-                        TrackCard(
-                            track = track,
-                            onClick = { onTrackClick(index, starterTracks) },
-                            onAddToPlaylistClick = { trackForQuickAdd = track },
-                            onMoreClick = { trackForMenu = track }
-                        )
+        item(key = "welcome") {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (moodTracks.isNotEmpty()) "${mood.mood?.label} mix" else when (hour) {
+                        in 5..11 -> "Good morning"
+                        in 12..17 -> "Good afternoon"
+                        in 18..22 -> "Good evening"
+                        else -> "Late night"
+                    }, style = MaterialTheme.typography.headlineSmall)
+                    Text(when {
+                        moodTracks.isNotEmpty() -> "Picked for this mood"
+                        familiar.isEmpty() -> "Start with a song you love"
+                        else -> "Your favorites and fresh finds"
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (active.isNotEmpty()) {
+                    IconButton(onClick = { onTrackClick(0, active) },
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)) {
+                        Icon(Icons.Filled.PlayArrow, "Play mix", tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(32.dp))
                     }
                 }
             }
         }
-
-        val startListening = if (recentlyPlayed.isNotEmpty()) recentlyPlayed else featuredTracks
-        if (startListening.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Start listening", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onStartListeningViewAll) { Text("View all") }
+        shortcuts.take(6).chunked(2).forEachIndexed { row, pair ->
+            item(key = "quick:$row") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEachIndexed { col, song ->
+                        QuickTrackTile(song, Modifier.weight(1f)) { onTrackClick(row * 2 + col, shortcuts) }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            itemsIndexed(startListening.take(5), key = { _, track -> "start:" + track.id }) { index, track ->
-                TrackRow(
-                    track = track,
-                    onClick = { onTrackClick(index, startListening) },
-                    onAddToPlaylistClick = { trackForQuickAdd = track },
-                    onMoreClick = { trackForMenu = track }
-                )
-            }
         }
-
-        val todayTracks = if (suggestedTracks.isNotEmpty()) suggestedTracks else featuredTracks
-        if (todayTracks.isNotEmpty()) {
-            item { SectionHeader("Recommended for today") }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(todayTracks.take(12), key = { _, track -> "today:" + track.id }) { index, track ->
-                        TrackCard(
-                            track = track,
-                            onClick = { onTrackClick(index, todayTracks) },
-                            onAddToPlaylistClick = { trackForQuickAdd = track },
-                            onMoreClick = { trackForMenu = track }
-                        )
+        if (mixes.isNotEmpty()) {
+            item { SectionHeader(if (familiar.isEmpty()) "Start listening" else "Made for you") }
+            item(key = "mixes") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(mixes) { index, (title, tracks) ->
+                        MixCover(title, tracks, index, onPlay = { onTrackClick(0, tracks) },
+                            onShuffle = { onTrackClick(0, tracks.shuffled()) }, onQueue = { onAddMixToQueue(tracks) })
                     }
                 }
             }
         }
-
+        val suggestions = moodTracks.ifEmpty { discovery }
+        if (suggestions.size > (if (moodTracks.isEmpty() && familiar.isNotEmpty()) 0 else 6)) {
+            item { SectionHeader(if (moodTracks.isNotEmpty()) "More in this mood" else "Fresh finds") }
+            itemsIndexed(suggestions.drop(if (moodTracks.isEmpty() && familiar.isNotEmpty()) 0 else 6).take(5),
+                key = { _, track -> "fresh:" + track.id }) { _, track ->
+                TrackRow(track = track, onClick = { onTrackClick(suggestions.indexOf(track), suggestions) },
+                    onAddToPlaylistClick = { trackForQuickAdd = track }, onMoreClick = { trackForMenu = track })
+            }
+        }
         if (searchHistory.isNotEmpty()) {
             item { SectionHeader("Recent searches") }
             item {
@@ -561,24 +432,12 @@ private fun HomeContent(
             }
         }
 
-        if (showArtistDiscovery) artistGroups.forEach { (language, artists) ->
-            item { SectionHeader("$language artists") }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    items(artists, key = { language + ":" + it }) { artist ->
-                        ArtistCircleTile(
-                            artist = artist,
-                            onClick = { onArtistClick(artist) }
-                        )
-                    }
-                }
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.featured_tracks), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onStartListeningViewAll) { Text("Latest songs") }
             }
         }
-
-        item { SectionHeader(stringResource(R.string.featured_tracks)) }
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -595,7 +454,7 @@ private fun HomeContent(
             }
         }
 
-        item { SectionHeader(stringResource(R.string.genres_moods)) }
+        item { SectionHeader("Browse by language") }
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -704,32 +563,17 @@ private fun HomeContent(
             }
         }
 
-        if (recentListeningMixes.isNotEmpty()) {
-            item { SectionHeader("Based on your recent listening") }
-            itemsIndexed(
-                recentListeningMixes,
-                key = { index, mix -> "recentMix:" + index + ":" + mix.seedArtist }
-            ) { index, mix ->
-                RecentListeningMixCard(
-                    mix = mix,
-                    index = index,
-                    onPlay = { onTrackClick(0, mix.tracks) },
-                    onAddToQueue = { onAddMixToQueue(mix.tracks) }
-                )
-            }
-        } else if (suggestedTracks.isNotEmpty()) {
-            item { SectionHeader("Based on your recent listening") }
+        if (showArtistDiscovery) artistGroups.forEach { (language, artists) ->
+            item { SectionHeader("$language artists") }
             item {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    itemsIndexed(suggestedTracks, key = { _, track -> track.id }) { index, track ->
-                        TrackCard(
-                            track = track,
-                            onClick = { onTrackClick(index, suggestedTracks) },
-                            onAddToPlaylistClick = { trackForQuickAdd = track },
-                            onMoreClick = { trackForMenu = track }
+                    items(artists, key = { language + ":" + it }) { artist ->
+                        ArtistCircleTile(
+                            artist = artist,
+                            onClick = { onArtistClick(artist) }
                         )
                     }
                 }
@@ -794,120 +638,6 @@ private fun HomeContent(
         }
 
         item { Spacer(modifier = Modifier.height(96.dp)) }
-    }
-}
-
-@Composable
-private fun RecentListeningMixCard(
-    mix: RecentListeningMix,
-    index: Int,
-    onPlay: () -> Unit,
-    onAddToQueue: () -> Unit
-) {
-    val tracks = mix.tracks
-    val artwork = tracks.firstOrNull()?.albumArtUrl.orEmpty()
-    val artists = tracks
-        .flatMap { it.artistName.split(',') }
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .distinct()
-        .take(5)
-        .joinToString(", ")
-    val containerColor = when (index % 3) {
-        0 -> MaterialTheme.colorScheme.primaryContainer
-        1 -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.tertiaryContainer
-    }
-    val contentColor = when (index % 3) {
-        0 -> MaterialTheme.colorScheme.onPrimaryContainer
-        1 -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clickable(onClick = onPlay),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(112.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 14.dp)
-                ) {
-                    Text(
-                        text = mix.seedArtist.substringBefore(',').trim() + " Mix",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = contentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "AzMusic",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentColor.copy(alpha = 0.72f),
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = tracks.size.toString() + " songs" + if (artists.isNotBlank()) " • " + artists else "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = contentColor.copy(alpha = 0.82f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 14.dp)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Made from your recent listening",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentColor.copy(alpha = 0.70f),
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onAddToQueue) {
-                    Icon(
-                        Icons.Filled.AddCircle,
-                        contentDescription = "Add mix to queue",
-                        tint = contentColor
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(contentColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(onClick = onPlay) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = "Play mix",
-                            tint = containerColor
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1132,3 +862,31 @@ private val artistPortraits = mapOf(
     "Yo Yo Honey Singh" to "https://commons.wikimedia.org/wiki/Special:Redirect/file/Yo%20Yo%20Honey%20Singh%20at%20the%20Mirchi%20Music%20Awards%202014.jpg",
     "Diljit Dosanjh" to "https://commons.wikimedia.org/wiki/Special:Redirect/file/Diljit%20Dosanjh%20at%20the%20trailer%20launch%20of%20Phillauri.jpg"
 )
+
+@Composable
+private fun MixCover(title: String, tracks: List<Track>, index: Int, onPlay: () -> Unit, onShuffle: () -> Unit, onQueue: () -> Unit) {
+    val colors = listOf(0xFF57EDAB, 0xFFFFB380, 0xFFB8A0FF, 0xFF8AC7FF, 0xFFFF95B0)
+    val tint = Color(colors[index % colors.size])
+    Column(Modifier.width(154.dp)) {
+        Box(Modifier.size(154.dp).clip(RoundedCornerShape(8.dp)).background(tint)
+            .clickable(onClickLabel = "Play $title", onClick = onPlay)) {
+            AsyncImage(model = tracks[index % tracks.size].albumArtUrl, contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = .25f), Color.Transparent, Color.Black.copy(alpha = .94f)))))
+            Text("AZ  /  ${(index + 1).toString().padStart(2, '0')}", color = Color.Black,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(9.dp).background(tint, RoundedCornerShape(4.dp)).padding(5.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(tint))
+        }
+        Text(tracks.take(5).map { it.artistName.substringBefore(',') }.distinct().joinToString(", "),
+            modifier = Modifier.padding(top = 7.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onShuffle, modifier = Modifier.weight(1f)) { Text("Shuffle", maxLines = 1) }
+            IconButton(onClick = onQueue) { Icon(Icons.Filled.QueueMusic, "Queue $title") }
+        }
+    }
+}

@@ -294,7 +294,7 @@ fun LibraryScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.nav_library)) },
+                    title = { Text("Your library", style = MaterialTheme.typography.headlineSmall) },
                     actions = {
                         if (selectedTab == 3 && hasPermission) {
                             IconButton(onClick = viewModel::rescanLocalLibrary) {
@@ -329,20 +329,19 @@ fun LibraryScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                edgePadding = 12.dp,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.primary
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            val count = counts[index]
-                            Text(if (count > 0) "$title · $count" else title, maxLines = 1)
-                        }
+                itemsIndexed(tabs) { index, title ->
+                    val count = counts[index]
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedTab == index, onClick = { selectedTab = index },
+                        shape = RoundedCornerShape(50),
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
+                        label = { Text(if (count > 0) "$title · $count" else title, maxLines = 1) }
                     )
                 }
             }

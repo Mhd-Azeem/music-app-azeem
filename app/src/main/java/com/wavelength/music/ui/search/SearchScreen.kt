@@ -11,6 +11,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -330,33 +335,53 @@ private fun SearchHistoryList(
     onRemoveItem: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
-    if (history.isEmpty()) {
-        EmptyView(modifier = modifier.fillMaxSize(), message = stringResource(R.string.no_recent_searches))
-        return
+    val categories = remember {
+        listOf(
+            Triple("Tamil hits", "Tamil hits", 0xFF006B54), Triple("New releases", "latest songs", 0xFF7B317D),
+            Triple("Chill", "chill melodies", 0xFF235BA3), Triple("Workout", "workout hits", 0xFFAD4216),
+            Triple("Love songs", "romantic songs", 0xFFAF2D54), Triple("Focus", "instrumental lofi", 0xFF365A72),
+            Triple("Throwbacks", "2000s hits", 0xFF6340A0), Triple("Road trip", "road trip songs", 0xFF8A5018)
+        ).chunked(2)
     }
     LazyColumn(modifier = modifier.fillMaxSize()) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Recent searches", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onClearAll) { Text("Clear all") }
+        item { com.wavelength.music.ui.components.SectionHeader("Browse all") }
+        items(categories) { pair ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (label, query, shade) ->
+                    val color = Color(shade)
+                    Box(Modifier.weight(1f).heightIn(min = 82.dp).clip(RoundedCornerShape(9.dp))
+                        .background(Brush.linearGradient(listOf(color, androidx.compose.ui.graphics.lerp(color, Color.Black, .38f))))
+                        .clickable { onItemClick(query) }.padding(13.dp)) {
+                        Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    }
+                }
             }
         }
-        items(history, key = { it }) { entry ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onItemClick(entry) }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.History, contentDescription = null)
-                Text(entry, modifier = Modifier.weight(1f).padding(start = 16.dp))
-                IconButton(onClick = { onRemoveItem(entry) }) {
-                    Icon(Icons.Filled.Clear, contentDescription = "Remove")
+        if (history.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Recent searches", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onClearAll) { Text("Clear all") }
+                }
+            }
+            items(history, key = { it }) { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onItemClick(entry) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.History, contentDescription = null)
+                    Text(entry, modifier = Modifier.weight(1f).padding(start = 16.dp))
+                    IconButton(onClick = { onRemoveItem(entry) }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Remove")
+                    }
                 }
             }
         }

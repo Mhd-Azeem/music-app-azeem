@@ -97,8 +97,13 @@ internal fun NaturalLiquidNavigation(
                         target = index.toFloat()
                         currentSelect(index, true)
                     }), contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = labels[index], tint = if (visualIndex == index) colors.onSurface else colors.onSurfaceVariant,
-                            modifier = Modifier.size(25.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+                        val tint = if (visualIndex == index) colors.primary else colors.onSurfaceVariant
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, contentDescription = null, tint = tint,
+                                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+                            androidx.compose.material3.Text(labels[index], color = tint,
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                 }
             }

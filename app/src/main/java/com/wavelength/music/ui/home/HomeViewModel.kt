@@ -103,6 +103,27 @@ class HomeViewModel @Inject constructor(
 
     val currentTrack = playerController.state.map { it.currentTrack }.distinctUntilChanged()
 
+    private val _mood = MutableStateFlow(MoodShelf())
+    internal val mood = _mood.asStateFlow()
+    private var moodJob: kotlinx.coroutines.Job? = null
+
+    internal fun chooseMood(choice: Mood?) {
+        moodJob?.cancel()
+        _mood.value = MoodShelf(mood = choice, loading = choice != null)
+        if (choice == null) return
+        moodJob = viewModelScope.launch {
+            val language = preferredLanguage(recentlyPlayed.value + recentlyAdded.value + mostPlayed.value)
+            val query = "$language ${choice.term}".trim()
+            var songs = repository.searchOnlineTracks(query, limit = 30).getOrDefault(emptyList())
+            if (songs.isEmpty() && language.isNotEmpty() && _mood.value.mood == choice) {
+                songs = repository.searchOnlineTracks(choice.term, limit = 30).getOrDefault(emptyList())
+            }
+            if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) {
+                _mood.value = MoodShelf(choice, songs)
+            }
+        }
+    }
+
     fun resumePlayback() = playerController.resumePlayback()
 
     init {

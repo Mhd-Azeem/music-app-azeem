@@ -2,7 +2,7 @@ name: Build AzMusic Studio
 
 on:
   push:
-    branches: [release/azmusic-20270101]
+    branches: [release/azmusic-discovery-789]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
@@ -148,7 +148,7 @@ jobs:
           body: |
             Build number: ${{ steps.apk.outputs.version_code }}
             Source commit: ${{ github.sha }}
-            Browse Home picks, search and sort playlists, switch song version views and personalize accents, wallpapers and launcher icon.
+            Personalized Home mixes, mood selection, fresh finds, Search categories and Library filters.
           files: release-apks/AzMusic.apk
           fail_on_unmatched_files: true
       - name: Verify updater metadata
