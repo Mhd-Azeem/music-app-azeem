@@ -534,31 +534,14 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        if (settings.hasCustomBackground) {
-                            val backgroundFile = viewModel.customBackgroundFile
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(backgroundFile)
-                                    .memoryCacheKey("${backgroundFile.absolutePath}_${backgroundFile.lastModified()}")
-                                    .diskCacheKey("${backgroundFile.absolutePath}_${backgroundFile.lastModified()}")
-                                    .build(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(wallpaperBrush(BuiltInWallpaper.DEFAULT))
-                                    .border(
-                                        1.dp,
-                                        Color(0xFF22D3EE).copy(alpha = 0.5f),
-                                        RoundedCornerShape(8.dp)
-                                    )
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))) {
+                            com.wavelength.music.ui.components.AppBackground(
+                                hasCustomBackground = settings.hasCustomBackground,
+                                customBackgroundFile = viewModel.customBackgroundFile,
+                                opacity = settings.backgroundOpacity,
+                                builtInWallpaper = settings.builtInWallpaper
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {

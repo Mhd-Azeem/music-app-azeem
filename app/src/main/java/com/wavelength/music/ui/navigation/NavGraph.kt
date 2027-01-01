@@ -55,7 +55,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
@@ -241,11 +240,6 @@ fun WavelengthNavHost(
                 opacity = settings.backgroundOpacity,
                 builtInWallpaper = settings.builtInWallpaper
             )
-            // Shade the full wallpaper once, before navigation applies its bar insets.
-            if (!minimal && (currentRoute == Screen.Home.route || currentRoute == Screen.Search.route ||
-                    currentRoute == Screen.Library.route || currentRoute == null)) {
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .42f)))
-            }
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,

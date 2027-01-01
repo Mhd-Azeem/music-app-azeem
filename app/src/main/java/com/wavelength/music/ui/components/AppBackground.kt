@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
@@ -22,25 +23,36 @@ fun AppBackground(
     opacity: Float = 0.25f,
     builtInWallpaper: BuiltInWallpaper = BuiltInWallpaper.DEFAULT
 ) {
-    if (hasCustomBackground && customBackgroundFile.exists()) {
-        val context = LocalContext.current
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(customBackgroundFile)
-                .memoryCacheKey("${customBackgroundFile.absolutePath}_${customBackgroundFile.lastModified()}")
-                .diskCacheKey("${customBackgroundFile.absolutePath}_${customBackgroundFile.lastModified()}")
-                .build(),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize().alpha(opacity),
-            contentScale = ContentScale.Crop
-        )
-        return
+    // Composite all decorative layers first, then apply the user's opacity exactly once.
+    Box(Modifier.fillMaxSize().alpha(opacity.coerceIn(0f, 1f))) {
+        if (hasCustomBackground && customBackgroundFile.exists()) {
+            val context = LocalContext.current
+            val modified = customBackgroundFile.lastModified()
+            val request = remember(context, customBackgroundFile, modified) {
+                val key = "${customBackgroundFile.absolutePath}_$modified"
+                ImageRequest.Builder(context)
+                    .data(customBackgroundFile)
+                    .memoryCacheKey(key)
+                    .diskCacheKey(key)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            BuiltInBackground(builtInWallpaper)
+        }
     }
+}
 
+@Composable
+private fun BuiltInBackground(builtInWallpaper: BuiltInWallpaper) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .alpha(opacity)
             .background(wallpaperBrush(builtInWallpaper))
     )
 
@@ -48,7 +60,7 @@ fun AppBackground(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(opacity * 0.72f)
+                .alpha(0.72f)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -63,7 +75,7 @@ fun AppBackground(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(opacity * 0.52f)
+                .alpha(0.52f)
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
