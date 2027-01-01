@@ -10,6 +10,8 @@ import com.wavelength.music.data.repository.MusicRepository
 import com.wavelength.music.playback.PlayerController
 import com.wavelength.music.ui.components.ScreenState
 import com.wavelength.music.ui.search.PendingSearchQuery
+import com.wavelength.music.ui.search.BrowseCategory
+import com.wavelength.music.ui.search.browse
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -76,7 +78,7 @@ class HomeViewModel @Inject constructor(
 
     /** "Most Played" smart playlist — a live, always-available Room aggregation, so unlike
      * [suggested]/[dailyMix] it needs no loading/error state of its own. */
-    val mostPlayed: StateFlow<List<Track>> = repository.observeTopTracks(15)
+    val mostPlayed: StateFlow<List<Track>> = repository.observeTopTracks(20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** "Recently Added" smart playlist, seeded from favorites (already ordered newest-first). */
@@ -90,8 +92,11 @@ class HomeViewModel @Inject constructor(
     private val _dailyMix = MutableStateFlow<ScreenState<List<Track>>>(ScreenState.Loading)
     val dailyMix: StateFlow<ScreenState<List<Track>>> = _dailyMix.asStateFlow()
 
-    private val _topCharts = MutableStateFlow<Map<String, List<Track>>>(emptyMap())
-    val topCharts: StateFlow<Map<String, List<Track>>> = _topCharts.asStateFlow()
+    val browseLanguage = pendingSearchQuery.language
+
+    fun selectLanguage(language: String) {
+        pendingSearchQuery.chooseLanguage(language)
+    }
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -112,11 +117,22 @@ class HomeViewModel @Inject constructor(
         _mood.value = MoodShelf(mood = choice, loading = choice != null)
         if (choice == null) return
         moodJob = viewModelScope.launch {
-            val language = preferredLanguage(recentlyPlayed.value + recentlyAdded.value + mostPlayed.value)
-            val query = "$language ${choice.term}".trim()
-            var songs = repository.searchOnlineTracks(query, limit = 30).getOrDefault(emptyList())
-            if (songs.isEmpty() && language.isNotEmpty() && _mood.value.mood == choice) {
-                songs = repository.searchOnlineTracks(choice.term, limit = 30).getOrDefault(emptyList())
+            val category = when (choice) {
+                Mood.CHILL -> BrowseCategory.CHILL
+                Mood.LOVE -> BrowseCategory.LOVE
+                Mood.ENERGY -> BrowseCategory.ENERGY
+                Mood.FOCUS -> BrowseCategory.FOCUS
+                Mood.BLUE -> BrowseCategory.BLUE
+                Mood.DRIVE -> BrowseCategory.DRIVE
+            }
+            val songs = try {
+                kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                    repository.browse(category, browseLanguage.value)
+                }.orEmpty()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
             }
             if (kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) {
                 _mood.value = MoodShelf(choice, songs)
@@ -132,7 +148,11 @@ class HomeViewModel @Inject constructor(
                 if (mode == AppExperienceMode.MINIMAL) return@collectLatest
                 coroutineScope {
                     launch { fetchFeatured() }
-                    launch { loadTopCharts() }
+                    launch {
+                        browseLanguage.collectLatest {
+                            _mood.value.mood?.let { selected -> chooseMood(selected) }
+                        }
+                    }
                     launch {
                         repository.observeRecentlyPlayed(30).collectLatest { tracks ->
                             latestRecentTracks = tracks
@@ -148,36 +168,6 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
-        }
-    }
-
-    private suspend fun loadTopCharts() {
-        coroutineScope {
-            val chartQueries = linkedMapOf(
-                "Global Top 10" to "global top songs",
-                "India Top 10" to "india top songs",
-                "Tamil Top 10" to "top tamil songs",
-                "Hindi Top 10" to "top hindi songs",
-                "English Top 10" to "top english songs"
-            )
-            val loaded = coroutineScope {
-                chartQueries.map { (label, query) ->
-                    async {
-                        val tracks = repository.searchTracks(query, limit = 15)
-                            .getOrDefault(emptyList())
-                            .distinctBy { track ->
-                                Triple(
-                                    track.name.lowercase().trim(),
-                                    track.artistName.substringBefore(',').lowercase().trim(),
-                                    track.language.lowercase()
-                                )
-                            }
-                            .take(10)
-                        label to tracks
-                    }
-                }.awaitAll().toMap()
-            }
-            _topCharts.value = loaded
         }
     }
 
@@ -214,7 +204,7 @@ class HomeViewModel @Inject constructor(
             fetchFeatured(forceRefresh = true)
             loadSuggested(latestRecentTracks, showLoading = false, forceRefresh = true)
             loadDailyMix(latestTopArtists, showLoading = false, forceRefresh = true)
-            loadTopCharts()
+            _mood.value.mood?.let { chooseMood(it) }
             _isRefreshing.value = false
         }
     }

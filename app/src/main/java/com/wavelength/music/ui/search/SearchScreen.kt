@@ -90,6 +90,8 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val category by viewModel.category.collectAsStateWithLifecycle()
+    androidx.activity.compose.BackHandler(enabled = category != null) { viewModel.onQueryChange("") }
     val results by viewModel.results.collectAsStateWithLifecycle()
     val history by viewModel.searchHistory.collectAsStateWithLifecycle()
     val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
@@ -161,6 +163,7 @@ fun SearchScreen(
             )
     ) {
     Scaffold(
+        containerColor = Color.Black.copy(alpha = .48f),
         topBar = {
             OutlinedTextField(
                 value = query,
@@ -201,6 +204,8 @@ fun SearchScreen(
             SearchHistoryList(
                 modifier = Modifier.padding(padding),
                 history = history,
+                language = selectedLanguage,
+                onLanguage = viewModel::selectLanguage,
                 onItemClick = { viewModel.onHistoryItemClick(it) },
                 onRemoveItem = viewModel::removeHistoryEntry,
                 onClearAll = viewModel::clearHistory
@@ -215,21 +220,7 @@ fun SearchScreen(
         val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
 
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(languages, key = { it }) { language ->
-                    androidx.compose.material3.FilterChip(
-                        selected = selectedLanguage == language,
-                        onClick = { viewModel.selectLanguage(language) },
-                        label = { Text(language) },
-                        leadingIcon = if (selectedLanguage == language) {
-                            { Text("✓") }
-                        } else null
-                    )
-                }
-            }
+            LanguageBar(selectedLanguage, viewModel::selectLanguage, languages)
 
             when (val state = results) {
                 is ScreenState.Loading -> LoadingView(modifier = Modifier.weight(1f))
@@ -247,10 +238,10 @@ fun SearchScreen(
                     }
                 )
                 is ScreenState.Success -> {
-                    val tracks = viewModel.filteredTracks(state.data)
+                    val tracks = state.data
                     var separateVersions by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                    val groups = remember(tracks, minimal, separateVersions) {
-                        if (minimal || separateVersions) tracks.map { listOf(it) } else groupSongVersions(tracks)
+                    val groups = remember(tracks, minimal, separateVersions, category) {
+                        if (minimal || separateVersions || category != null) tracks.map { listOf(it) } else groupSongVersions(tracks)
                     }
                     var expanded by remember(query, selectedLanguage) { mutableStateOf(emptySet<String>()) }
                     val positions = remember(tracks) { tracks.withIndex().associate { it.value.id to it.index } }
@@ -276,7 +267,10 @@ fun SearchScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("${tracks.size} songs", modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleSmall)
-                                TextButton(onClick = { separateVersions = !separateVersions }) {
+                                if (category != null) {
+                                    TextButton(onClick = { viewModel.playTrack(tracks, 0); onTrackClick() }) { Text("Play all") }
+                                    TextButton(onClick = { viewModel.playTrack(tracks.shuffled(), 0); onTrackClick() }) { Text("Shuffle") }
+                                } else TextButton(onClick = { separateVersions = !separateVersions }) {
                                     Text(if (separateVersions) "Group versions" else "List all versions")
                                 }
                             }
@@ -285,7 +279,13 @@ fun SearchScreen(
                             val id = group.first().id
                             val open = id in expanded
                             items(if (open) group else group.take(1), key = { it.id }, contentType = { "track" }) { track ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if ((category?.limit ?: 40) <= 20) {
+                                        Text((positions.getValue(track.id) + 1).toString(),
+                                            modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleSmall)
+                                    }
                                 TrackRow(
+                                    modifier = Modifier.weight(1f),
                                     track = track,
                                     onClick = {
                                         viewModel.playTrack(tracks, positions.getValue(track.id))
@@ -297,6 +297,7 @@ fun SearchScreen(
                                     lightweight = minimal,
                                     onlineAccess = access
                                 )
+                                }
                             }
                             if (group.size > 1) {
                                 item(key = "versions:$id", contentType = "versions") {
@@ -331,30 +332,23 @@ fun SearchScreen(
 private fun SearchHistoryList(
     modifier: Modifier,
     history: List<String>,
+    language: String,
+    onLanguage: (String) -> Unit,
     onItemClick: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
-    val categories = remember {
-        listOf(
-            Triple("Tamil hits", "Tamil hits", 0xFF006B54), Triple("New releases", "latest songs", 0xFF7B317D),
-            Triple("Chill", "chill melodies", 0xFF235BA3), Triple("Workout", "workout hits", 0xFFAD4216),
-            Triple("Love songs", "romantic songs", 0xFFAF2D54), Triple("Focus", "instrumental lofi", 0xFF365A72),
-            Triple("Throwbacks", "2000s hits", 0xFF6340A0), Triple("Road trip", "road trip songs", 0xFF8A5018)
-        ).chunked(2)
-    }
     LazyColumn(modifier = modifier.fillMaxSize()) {
-        item { com.wavelength.music.ui.components.SectionHeader("Browse all") }
-        items(categories) { pair ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { (label, query, shade) ->
-                    val color = Color(shade)
-                    Box(Modifier.weight(1f).heightIn(min = 82.dp).clip(RoundedCornerShape(9.dp))
-                        .background(Brush.linearGradient(listOf(color, androidx.compose.ui.graphics.lerp(color, Color.Black, .38f))))
-                        .clickable { onItemClick(query) }.padding(13.dp)) {
-                        Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    }
+        item { LanguageBar(language, onLanguage) }
+        for ((heading, categories) in listOf(
+            "Charts & releases" to BrowseCategory.entries.take(4),
+            "Moods & activities" to BrowseCategory.entries.drop(4)
+        )) {
+            item { com.wavelength.music.ui.components.SectionHeader(heading) }
+            items(categories.chunked(2)) { pair ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { BrowseCard(it, Modifier.weight(1f), onItemClick) }
                 }
             }
         }

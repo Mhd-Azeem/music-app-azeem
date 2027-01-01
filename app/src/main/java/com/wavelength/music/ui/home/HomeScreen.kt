@@ -1,6 +1,10 @@
 package com.wavelength.music.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
+import com.wavelength.music.ui.search.BrowseCategory
+import com.wavelength.music.ui.search.BrowseCard
+import com.wavelength.music.ui.search.LanguageBar
+import com.wavelength.music.ui.search.inLanguage
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -113,7 +117,7 @@ fun HomeScreen(
     val suggested by viewModel.suggested.collectAsStateWithLifecycle()
     val recentListeningMixes by viewModel.recentListeningMixes.collectAsStateWithLifecycle()
     val dailyMix by viewModel.dailyMix.collectAsStateWithLifecycle()
-    val topCharts by viewModel.topCharts.collectAsStateWithLifecycle()
+    val languageChoice by viewModel.browseLanguage.collectAsStateWithLifecycle()
     val topArtistTracks by viewModel.topArtistTracks.collectAsStateWithLifecycle()
     val mostPlayed by viewModel.mostPlayed.collectAsStateWithLifecycle()
     val recentlyAdded by viewModel.recentlyAdded.collectAsStateWithLifecycle()
@@ -123,11 +127,14 @@ fun HomeScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = Color.Black.copy(alpha = .42f),
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .background(Brush.horizontalGradient(listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = .18f), Color.Transparent)))
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -183,7 +190,8 @@ fun HomeScreen(
                     suggestedTracks = (suggested as? ScreenState.Success)?.data.orEmpty(),
                     recentListeningMixes = recentListeningMixes,
                     dailyMixTracks = (dailyMix as? ScreenState.Success)?.data.orEmpty(),
-                    topCharts = topCharts,
+                    languageChoice = languageChoice,
+                    selectLanguage = viewModel::selectLanguage,
                     topArtistTracks = topArtistTracks,
                     mostPlayed = mostPlayed,
                     recentlyAdded = recentlyAdded,
@@ -282,7 +290,8 @@ private fun HomeContent(
     suggestedTracks: List<Track>,
     recentListeningMixes: List<RecentListeningMix>,
     dailyMixTracks: List<Track>,
-    topCharts: Map<String, List<Track>>,
+    languageChoice: String,
+    selectLanguage: (String) -> Unit,
     topArtistTracks: Pair<String, List<Track>>?,
     mostPlayed: List<Track>,
     recentlyAdded: List<Track>,
@@ -316,8 +325,8 @@ private fun HomeContent(
     val familiar = remember(recentlyPlayed, recentlyAdded, mostPlayed) {
         (recentlyPlayed + mostPlayed + recentlyAdded).distinctBy { it.id }
     }
-    val candidates = remember(suggestedTracks, dailyMixTracks, featuredTracks, topCharts, topArtistTracks) {
-        suggestedTracks + dailyMixTracks + featuredTracks + topArtistTracks?.second.orEmpty() + topCharts.values.flatten()
+    val candidates = remember(suggestedTracks, dailyMixTracks, featuredTracks, languageChoice, topArtistTracks) {
+        (suggestedTracks + dailyMixTracks + featuredTracks + topArtistTracks?.second.orEmpty()).inLanguage(languageChoice)
     }
     val discovery = remember(candidates, familiar, recentlyAdded, recentlyPlayed, mostPlayed, day) {
         rankDiscovery(candidates, recentlyPlayed, recentlyAdded, mostPlayed, day)
@@ -343,6 +352,7 @@ private fun HomeContent(
             }
         }
     }
+    var expandedChart by rememberSaveable { mutableStateOf("") }
     LazyColumn(Modifier.fillMaxSize().padding(padding)) {
         item(key = "moods") {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -362,24 +372,28 @@ private fun HomeContent(
             TextButton(onClick = { chooseMood(mood.mood) }) { Text("Mix unavailable · Tap to retry") }
         }
         item(key = "welcome") {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (moodTracks.isNotEmpty()) "${mood.mood?.label} mix" else when (hour) {
-                        in 5..11 -> "Good morning"
-                        in 12..17 -> "Good afternoon"
-                        in 18..22 -> "Good evening"
-                        else -> "Late night"
-                    }, style = MaterialTheme.typography.headlineSmall)
-                    Text(when {
-                        moodTracks.isNotEmpty() -> "Picked for this mood"
-                        familiar.isEmpty() -> "Start with a song you love"
-                        else -> "Your favorites and fresh finds"
-                    }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (active.isNotEmpty()) {
-                    IconButton(onClick = { onTrackClick(0, active) },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(16.dp)).background(Color(0xFF102126))) {
+                AsyncImage(model = active.firstOrNull()?.albumArtUrl, contentDescription = null,
+                    modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
+                    Color(0xFA081313), Color(0xC5091418), Color(0x66000000)))))
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (moodTracks.isNotEmpty()) languageChoice.uppercase() + "  /  MOOD" else when (hour) {
+                            in 5..11 -> "GOOD MORNING"
+                            in 12..17 -> "GOOD AFTERNOON"
+                            in 18..22 -> "GOOD EVENING"
+                            else -> "LATE NIGHT"
+                        }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                        Text(if (moodTracks.isNotEmpty()) "${mood.mood?.label} mix" else "Your daily mix",
+                            color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        Text(active.take(5).map { it.artistName.substringBefore(',') }.distinct().joinToString(", "),
+                            color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (active.isNotEmpty()) IconButton(onClick = { onTrackClick(0, active) },
+                        modifier = Modifier.size(52.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) {
                         Icon(Icons.Filled.PlayArrow, "Play mix", tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(32.dp))
                     }
@@ -394,6 +408,53 @@ private fun HomeContent(
                         QuickTrackTile(song, Modifier.weight(1f)) { onTrackClick(row * 2 + col, shortcuts) }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        item(key = "chartHeading") { SectionHeader("Charts & moods") }
+        item(key = "languages") { LanguageBar(languageChoice, selectLanguage) }
+        item(key = "chartCards") {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(BrowseCategory.entries.chunked(4).flatMap { group -> listOf(group.filterIndexed { i, _ -> i % 2 == 0 }, group.filterIndexed { i, _ -> i % 2 == 1 }) }) { pair ->
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { BrowseCard(it, Modifier.width(152.dp), onSearchHistoryClick) }
+                    }
+                }
+            }
+        }
+        val charts = listOfNotNull(
+            mostPlayed.takeIf { it.isNotEmpty() }?.let { "Your top ${it.size}" to it },
+            topArtistTracks?.let { (name, tracks) -> "$name · Top ${tracks.size}" to tracks }
+        )
+        if (charts.isNotEmpty()) {
+            item(key = "personalCharts") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    charts.forEach { (title, tracks) ->
+                        Box(Modifier.weight(1f).height(86.dp).clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable { expandedChart = if (expandedChart == title) "" else title }) {
+                            AsyncImage(model = tracks.first().albumArtUrl, contentDescription = null,
+                                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .66f)))
+                            Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(if (expandedChart == title) "Show less" else "See ranking",
+                                    style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            }
+                        }
+                    }
+                }
+            }
+            charts.firstOrNull { it.first == expandedChart }?.second?.let { tracks ->
+                itemsIndexed(tracks, key = { i, _ -> "rank:$i" }) { i, track ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleMedium)
+                        TrackRow(track, { onTrackClick(i, tracks) }, modifier = Modifier.weight(1f),
+                            onAddToPlaylistClick = { trackForQuickAdd = track }, onMoreClick = { trackForMenu = track })
+                    }
                 }
             }
         }
@@ -517,52 +578,6 @@ private fun HomeContent(
             }
         }
 
-        topArtistTracks?.let { (artistName, tracks) ->
-            if (tracks.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Top 10 $artistName", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { onArtistClick(artistName) }) { Text("See all") }
-                    }
-                }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        itemsIndexed(tracks, key = { _, track -> "topArtist:" + track.id }) { index, track ->
-                            TrackCard(track = track, onClick = { onTrackClick(index, tracks) })
-                        }
-                    }
-                }
-            }
-        }
-
-        topCharts.forEach { (chartName, chartTracks) ->
-            if (chartTracks.isNotEmpty()) {
-                item { SectionHeader(chartName) }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        itemsIndexed(chartTracks, key = { _, track -> chartName + ":" + track.id }) { index, track ->
-                            TrackCard(
-                                track = track,
-                                onClick = { onTrackClick(index, chartTracks) },
-                                onAddToPlaylistClick = { trackForQuickAdd = track },
-                                onMoreClick = { trackForMenu = track }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (showArtistDiscovery) artistGroups.forEach { (language, artists) ->
             item { SectionHeader("$language artists") }
             item {
@@ -591,25 +606,6 @@ private fun HomeContent(
                         TrackCard(
                             track = track,
                             onClick = { onTrackClick(index, dailyMixTracks) },
-                            onAddToPlaylistClick = { trackForQuickAdd = track },
-                            onMoreClick = { trackForMenu = track }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (mostPlayed.isNotEmpty()) {
-            item { SectionHeader("Most played") }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(mostPlayed, key = { _, track -> track.id }) { index, track ->
-                        TrackCard(
-                            track = track,
-                            onClick = { onTrackClick(index, mostPlayed) },
                             onAddToPlaylistClick = { trackForQuickAdd = track },
                             onMoreClick = { trackForMenu = track }
                         )

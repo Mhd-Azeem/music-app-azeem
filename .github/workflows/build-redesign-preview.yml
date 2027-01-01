@@ -2,7 +2,7 @@ name: Build AzMusic Studio
 
 on:
   push:
-    branches: [release/azmusic-discovery-789]
+    branches: [release/azmusic-charts-790]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
@@ -148,7 +148,7 @@ jobs:
           body: |
             Build number: ${{ steps.apk.outputs.version_code }}
             Source commit: ${{ github.sha }}
-            Personalized Home mixes, mood selection, fresh finds, Search categories and Library filters.
+            Home artwork, Top 10 and Top 20 cards, language-aware collections, Play all and Shuffle.
           files: release-apks/AzMusic.apk
           fail_on_unmatched_files: true
       - name: Verify updater metadata

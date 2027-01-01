@@ -33,13 +33,16 @@ class SearchViewModel @Inject constructor(
     private val pendingSearchQuery: PendingSearchQuery
 ) : ViewModel() {
 
+    private val _category = MutableStateFlow<BrowseCategory?>(null)
+    internal val category = _category.asStateFlow()
+
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
     private val _results = MutableStateFlow<ScreenState<List<Track>>>(ScreenState.Empty)
     val results: StateFlow<ScreenState<List<Track>>> = _results.asStateFlow()
 
-    private val _selectedLanguage = MutableStateFlow("All")
+    private val _selectedLanguage = MutableStateFlow(pendingSearchQuery.language.value)
     val selectedLanguage: StateFlow<String> = _selectedLanguage.asStateFlow()
 
     private val _isLoadingMore = MutableStateFlow(false)
@@ -63,21 +66,26 @@ class SearchViewModel @Inject constructor(
      * revisits (`restoreState`/`launchSingleTop`), so a query set by a later Home chip tap would
      * otherwise never be picked up once this ViewModel already exists from an earlier visit. */
     fun consumePendingSearch() {
-        pendingSearchQuery.consume()?.let {
-            onQueryChange(it)
-            commitSearch()
-        }
+        val pending = pendingSearchQuery.consume()
+        if (pending != null) {
+            _selectedLanguage.value = pendingSearchQuery.language.value
+            onHistoryItemClick(pending)
+        } else selectLanguage(pendingSearchQuery.language.value)
     }
 
-    fun onQueryChange(newQuery: String) {
+    fun onQueryChange(newQuery: String) = search(newQuery, null)
+
+    private fun search(newQuery: String, collection: BrowseCategory?) {
+        _category.value = collection
         _query.value = newQuery
         cancelRequests()
         if (newQuery.isBlank()) {
             _results.value = ScreenState.Empty
             return
         }
+        _results.value = ScreenState.Loading
         searchJob = viewModelScope.launch {
-            delay(350)
+            if (collection == null) delay(350)
             _results.value = ScreenState.Loading
             runSearch(newQuery)
         }
@@ -105,6 +113,15 @@ class SearchViewModel @Inject constructor(
 
     private suspend fun performSearch(q: String) {
         val selected = _selectedLanguage.value
+        val category = _category.value
+        if (category != null) {
+            canLoadMore = false
+            pagedQuery = ""
+            val songs = repository.browse(category, selected)
+            coroutineContext.ensureActive()
+            _results.value = if (songs.isEmpty()) ScreenState.Empty else ScreenState.Success(songs)
+            return
+        }
         val effectiveQuery = if (selected == "All") q else "$q $selected"
         pagedQuery = effectiveQuery
         currentPage = 0
@@ -126,7 +143,9 @@ class SearchViewModel @Inject constructor(
                 // over-weight the generic modifier words. Fetch the base title too, merge both
                 // result sets, then let our local ranker prefer the exact song + requested variant.
                 val baseQuery = baseTitleQuery(q)
-                val baseTracks = if (baseQuery.isNotBlank() && baseQuery != normalizeForMatch(q)) {
+                val baseTracks = if (selected != "All") {
+                    repository.searchTracks(q, page = 0, limit = SEARCH_PAGE_SIZE).getOrDefault(emptyList())
+                } else if (baseQuery.isNotBlank() && baseQuery != normalizeForMatch(q)) {
                     val baseEffective = if (selected == "All") baseQuery else "$baseQuery $selected"
                     repository.searchTracks(baseEffective, page = 0, limit = SEARCH_PAGE_SIZE)
                         .getOrElse { emptyList() }
@@ -134,7 +153,7 @@ class SearchViewModel @Inject constructor(
                     emptyList()
                 }
                 val ranked = withContext(Dispatchers.Default) {
-                    rankTracks(dedupeTracks(tracks + baseTracks), q)
+                    rankTracks(dedupeTracks((tracks + baseTracks).inLanguage(selected)), q)
                 }
                 canLoadMore = tracks.isNotEmpty()
                 _results.value = if (ranked.isEmpty()) ScreenState.Empty else ScreenState.Success(ranked)
@@ -149,8 +168,7 @@ class SearchViewModel @Inject constructor(
                             .getOrDefault(emptyList())
                     } else emptyList()
                     coroutineContext.ensureActive()
-                    val matching = (album + exact).filter { track ->
-                        (selected == "All" || track.language.equals(selected, ignoreCase = true)) &&
+                    val matching = (album + exact).inLanguage(selected).filter { track ->
                             (song == null || canonicalSongTitle(track.name) == song)
                     }
                     if (matching.isNotEmpty()) {
@@ -160,7 +178,7 @@ class SearchViewModel @Inject constructor(
                 }
                 if (shouldTryLyricsSearch(q)) {
                     val language = selected.takeUnless { it == "All" }
-                    val lyricMatches = repository.searchTracksByLyrics(q, language = language)
+                    val lyricMatches = repository.searchTracksByLyrics(q, language = language).inLanguage(selected)
                     coroutineContext.ensureActive()
                     if (pagedQuery == effectiveQuery && lyricMatches.isNotEmpty()) {
                         val latest = (_results.value as? ScreenState.Success)?.data.orEmpty()
@@ -172,7 +190,7 @@ class SearchViewModel @Inject constructor(
             onFailure = { e ->
                 if (shouldTryLyricsSearch(q)) {
                     val language = selected.takeUnless { it == "All" }
-                    val lyricMatches = repository.searchTracksByLyrics(q, language = language)
+                    val lyricMatches = repository.searchTracksByLyrics(q, language = language).inLanguage(selected)
                     coroutineContext.ensureActive()
                     if (lyricMatches.isNotEmpty()) {
                         _results.value = ScreenState.Success(dedupeTracks(lyricMatches))
@@ -192,6 +210,7 @@ class SearchViewModel @Inject constructor(
         val first = _results.value
         if (first !is ScreenState.Success || _isLoadingMore.value || !canLoadMore || pagedQuery.isBlank()) return
         val q = pagedQuery
+        val language = _selectedLanguage.value
         val rankingQuery = _query.value.trim()
         pageJob = viewModelScope.launch {
             _isLoadingMore.value = true
@@ -217,7 +236,7 @@ class SearchViewModel @Inject constructor(
                     canLoadMore = true
                     val latest = (_results.value as? ScreenState.Success)?.data ?: first.data
                     val ranked = withContext(Dispatchers.Default) {
-                        rankTracks(dedupeTracks(latest + newTracks), rankingQuery)
+                        rankTracks(dedupeTracks(latest + newTracks.inLanguage(language)), rankingQuery)
                     }
                     val now = (_results.value as? ScreenState.Success)?.data.orEmpty()
                     val merged = if (now === latest) ranked else dedupeTracks(now + ranked)
@@ -240,6 +259,7 @@ class SearchViewModel @Inject constructor(
 
     fun selectLanguage(language: String) {
         if (_selectedLanguage.value == language) return
+        pendingSearchQuery.chooseLanguage(language)
         _selectedLanguage.value = language
         val baseQuery = _query.value.trim()
         if (baseQuery.isBlank()) return
@@ -252,14 +272,13 @@ class SearchViewModel @Inject constructor(
     }
 
     fun availableLanguages(tracks: List<Track>): List<String> {
-        val common = listOf("Tamil", "Hindi", "English", "Telugu", "Malayalam", "Kannada", "Punjabi", "Bengali")
+        val common = browseLanguages.drop(1)
         val detected = tracks.mapNotNull { track ->
-            track.language.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            track.language.languageKey().takeIf { it.isNotBlank() && it != "all" }?.replaceFirstChar { it.uppercase() }
         }.distinct().sorted()
         return listOf("All") + (common + detected).distinct()
     }
 
-    fun filteredTracks(tracks: List<Track>): List<Track> = tracks
 
     private fun dedupeTracks(tracks: List<Track>): List<Track> {
         val seen = hashSetOf<String>()
@@ -364,6 +383,11 @@ class SearchViewModel @Inject constructor(
 
     fun playTrack(queue: List<Track>, index: Int) {
         val selected = queue.getOrNull(index) ?: return
+        if (_category.value != null) {
+            playerController.playQueue(queue, index)
+            return
+        }
+        val language = _selectedLanguage.value
         // Search is discovery, not a queue definition. Start the selected song immediately and
         // build Up Next from its album/artist instead of dumping every search result into it.
         val generation = playerController.playQueue(listOf(selected), 0) ?: return
@@ -376,7 +400,7 @@ class SearchViewModel @Inject constructor(
                     .getOrDefault(emptyList())
             } else emptyList()
             val seen = linkedSetOf(selected.id)
-            val recommendations = (albumMatches + artistMatches)
+            val recommendations = (albumMatches + artistMatches).inLanguage(language)
                 .filter { candidate ->
                     candidate.source == com.wavelength.music.data.model.TrackSource.JIOSAAVN &&
                         candidate.id != selected.id && seen.add(candidate.id) &&
@@ -401,7 +425,11 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onHistoryItemClick(historyQuery: String) {
-        onQueryChange(historyQuery)
+        if (historyQuery.equals("Tamil hits", true)) {
+            pendingSearchQuery.chooseLanguage("Tamil")
+            _selectedLanguage.value = "Tamil"
+            search(BrowseCategory.HITS.title, BrowseCategory.HITS)
+        } else search(historyQuery, categoryFor(historyQuery))
         commitSearch()
     }
 
