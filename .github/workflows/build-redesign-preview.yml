@@ -2,7 +2,7 @@ name: Build AzMusic Studio
 
 on:
   push:
-    branches: [release/azmusic-opacity-793]
+    branches: [release/azmusic-launch-794]
 
 concurrency:
   group: azmusic-build-${{ github.ref }}
@@ -148,7 +148,7 @@ jobs:
           body: |
             Build number: ${{ steps.apk.outputs.version_code }}
             Source commit: ${{ github.sha }}
-            Wallpaper opacity now follows the slider across the full screen, with a live Settings preview.
+            New waveform play logo and a single native launch fade with no extra splash screen.
           files: release-apks/AzMusic.apk
           fail_on_unmatched_files: true
       - name: Verify updater metadata

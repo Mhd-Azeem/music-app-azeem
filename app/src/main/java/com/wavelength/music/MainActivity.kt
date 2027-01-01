@@ -59,7 +59,7 @@ import com.wavelength.music.data.repository.SettingsRepository
 import com.wavelength.music.ui.nowplaying.PlayerViewModel
 import com.wavelength.music.ui.navigation.WavelengthNavHost
 import com.wavelength.music.ui.settings.AppSettingsViewModel
-import com.wavelength.music.ui.splash.AzMusicSplashScreen
+import com.wavelength.music.ui.splash.fadeIntoContent
 import com.wavelength.music.ui.theme.WavelengthTheme
 import com.wavelength.music.ui.theme.AzMusicBlue
 import dagger.hilt.android.AndroidEntryPoint
@@ -112,8 +112,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        val initial = settingsRepository.state.value
+        val animateLaunch = savedInstanceState == null && initial.animateThemeTransitions &&
+            initial.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL
+        val launchFinished = kotlinx.coroutines.CompletableDeferred<Unit>()
+        if (animateLaunch) splash.fadeIntoContent { launchFinished.complete(Unit) }
+        else launchFinished.complete(Unit)
 
         // The preference survives process/Recents removal, but an overlay Service does not.
         // Recreate Live Island whenever AzMusic itself is launched again.
@@ -149,7 +156,6 @@ class MainActivity : ComponentActivity() {
             var checkingForUpdate by remember { mutableStateOf(false) }
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
             var dismissedBuild by remember(updateRetryCount) { mutableStateOf<Long?>(null) }
-            var showSplash by remember { mutableStateOf(savedInstanceState == null && settings.animateThemeTransitions && settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL) }
 
             LaunchedEffect(Unit) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -161,8 +167,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(showSplash) {
-                if (!showSplash && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            LaunchedEffect(launchFinished) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    // Warm starts may have no splash callback. Only the prompt waits, never Home.
+                    kotlinx.coroutines.withTimeoutOrNull(1000L) { launchFinished.await() }
                     val granted = ContextCompat.checkSelfPermission(
                         this@MainActivity,
                         Manifest.permission.POST_NOTIFICATIONS
@@ -354,11 +362,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showSplash) {
-                    AzMusicSplashScreen(
-                        onFinished = { showSplash = false }
-                    )
-                }
                 }
             }
         }
