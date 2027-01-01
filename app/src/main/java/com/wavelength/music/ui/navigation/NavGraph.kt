@@ -241,6 +241,11 @@ fun WavelengthNavHost(
                 opacity = settings.backgroundOpacity,
                 builtInWallpaper = settings.builtInWallpaper
             )
+            // Shade the full wallpaper once, before navigation applies its bar insets.
+            if (!minimal && (currentRoute == Screen.Home.route || currentRoute == Screen.Search.route ||
+                    currentRoute == Screen.Library.route || currentRoute == null)) {
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .42f)))
+            }
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,

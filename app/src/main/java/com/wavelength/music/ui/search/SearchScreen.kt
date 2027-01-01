@@ -163,7 +163,7 @@ fun SearchScreen(
             )
     ) {
     Scaffold(
-        containerColor = Color.Black.copy(alpha = .48f),
+        containerColor = Color.Transparent,
         topBar = {
             OutlinedTextField(
                 value = query,

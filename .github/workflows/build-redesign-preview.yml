@@ -148,7 +148,7 @@ jobs:
           body: |
             Build number: ${{ steps.apk.outputs.version_code }}
             Source commit: ${{ github.sha }}
-            A faster AzMusic launch with a continuous AZ monogram, theme-colored arcs and a gentle fade into Home.
+            Quick AZ splash and one continuous wallpaper shade across Home, Search, Library and the bottom player.
           files: release-apks/AzMusic.apk
           fail_on_unmatched_files: true
       - name: Verify updater metadata
