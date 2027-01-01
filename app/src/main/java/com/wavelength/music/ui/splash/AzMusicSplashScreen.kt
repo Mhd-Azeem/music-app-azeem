@@ -48,15 +48,15 @@ fun AzMusicSplashScreen(onFinished: () -> Unit) {
     }
     LaunchedEffect(Unit) {
         // A slow system animation scale must never keep Home covered for several seconds.
-        withTimeoutOrNull(1250L) {
-            time.animateTo(1f, tween(1050, easing = LinearEasing))
+        withTimeoutOrNull(700L) {
+            time.animateTo(1f, tween(540, easing = LinearEasing))
         }
         finish.value()
     }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize()
-            .graphicsLayer { alpha = 1f - ramp(time.value, .72f, 1f) }
+            .graphicsLayer { alpha = 1f - ramp(time.value, .65f, 1f) }
             .background(Color(0xFF060910))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -68,7 +68,7 @@ fun AzMusicSplashScreen(onFinished: () -> Unit) {
         // Match Android's centered 288 dp splash viewport on the first frame.
         Box(Modifier.size(288.dp).graphicsLayer {
             val t = time.value
-            translationY = if (compact) 0f else -28.dp.toPx() * ramp(t, 0f, .53f)
+            translationY = if (compact) 0f else -22.dp.toPx() * ramp(t, 0f, .53f)
             val scale = 1f + .035f * ramp(t, 0f, .35f) - .035f * ramp(t, .35f, .63f)
             scaleX = scale
             scaleY = scale
@@ -81,7 +81,7 @@ fun AzMusicSplashScreen(onFinished: () -> Unit) {
                 val diameter = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
                 val origin = androidx.compose.ui.geometry.Offset(center.x - radius, center.y - radius)
                 drawCircle(accent.copy(alpha = rise * .20f), radius, style = Stroke(1.dp.toPx()))
-                val sweep = 149f * ramp(t, .03f, .61f)
+                val sweep = 149f * ramp(t, .01f, .54f)
                 val angle = -100f + 64f * ramp(t, 0f, .91f)
                 for (half in 0..1) {
                     drawArc(if (half == 0) accent else Color(0xFF91F8D6),
@@ -95,7 +95,7 @@ fun AzMusicSplashScreen(onFinished: () -> Unit) {
             Text("AzMusic", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
                 letterSpacing = (-.8).sp, maxLines = 1,
                 modifier = Modifier.offset(y = 96.dp).graphicsLayer {
-                    val reveal = ramp(time.value, .15f, .55f)
+                    val reveal = ramp(time.value, .04f, .37f)
                     alpha = reveal
                     translationY = (1f - reveal) * 10.dp.toPx()
                 })
