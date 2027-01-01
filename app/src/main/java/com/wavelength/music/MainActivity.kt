@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
             var checkingForUpdate by remember { mutableStateOf(false) }
             var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
             var dismissedBuild by remember(updateRetryCount) { mutableStateOf<Long?>(null) }
-            var showSplash by remember { mutableStateOf(savedInstanceState == null && settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL) }
+            var showSplash by remember { mutableStateOf(savedInstanceState == null && settings.animateThemeTransitions && settings.experienceMode == com.wavelength.music.data.repository.AppExperienceMode.NORMAL) }
 
             LaunchedEffect(Unit) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

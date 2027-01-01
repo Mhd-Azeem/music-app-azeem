@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <!-- Keep the monogram inside the system splash mask. -->
+    <path android:fillColor="#00000000" android:strokeColor="#91F8D6"
+        android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M90,174 L116,114 L140,174 M100,154 L131,154" />
+    <path android:fillColor="#00000000" android:strokeColor="#84CAFF"
+        android:strokeWidth="11" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M145,114 L193,114 L153,174 L198,174" />
+    <path android:fillColor="#91F8D6" android:pathData="M190,148 a6,6 0,1 0,12 0 a6,6 0,1 0,-12 0" />
+</vector>

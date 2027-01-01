@@ -7,9 +7,8 @@
     </style>
 
     <style name="Theme.Wavelength.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#090414</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
-        <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+        <item name="windowSplashScreenBackground">#060910</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/az_splash_mark</item>
         <item name="postSplashScreenTheme">@style/Theme.Wavelength</item>
     </style>
 </resources>
