@@ -49,8 +49,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import com.wavelength.music.ui.components.SettingSlider
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.wavelength.music.ui.components.MusicSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -417,11 +419,11 @@ fun SettingsScreen(
                 SettingsSection(title = "Player behavior") {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Expand Up Next when scrolled", Modifier.weight(1f))
-                        Switch(checked = settings.expandUpNextOnScroll, onCheckedChange = viewModel::setExpandUpNextOnScroll)
+                        MusicSwitch(label = "Expand Up Next", checked = settings.expandUpNextOnScroll, onCheckedChange = viewModel::setExpandUpNextOnScroll)
                     }
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Sync volume slider with system volume", Modifier.weight(1f))
-                        Switch(checked = settings.syncVolumeWithSystem, onCheckedChange = viewModel::setSyncVolumeWithSystem)
+                        MusicSwitch(label = "Sync volume with system", checked = settings.syncVolumeWithSystem, onCheckedChange = viewModel::setSyncVolumeWithSystem)
                     }
                 }
             }
@@ -441,8 +443,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.floatingIslandEnabled,
+                        MusicSwitch(label = "Floating Island", checked = settings.floatingIslandEnabled,
                             onCheckedChange = { enabled ->
                                 if (!enabled) {
                                     viewModel.setFloatingIslandEnabled(false)
@@ -580,12 +581,9 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text(
-                            text = "Background opacity: ${(settings.backgroundOpacity * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Slider(
+                        SettingSlider(
+                            label = "Background opacity", readout = "${(settings.backgroundOpacity * 100).roundToInt()}%",
+                            increment = 0.01f,
                             value = settings.backgroundOpacity,
                             onValueChange = viewModel::setBackgroundOpacity,
                             valueRange = 0f..1f
@@ -779,13 +777,17 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { viewModel.setVisualThemeMode(mode) }
+                                .background(if (settings.visualThemeMode == mode)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = .14f) else Color.Transparent)
+                                .selectable(selected = settings.visualThemeMode == mode,
+                                    role = androidx.compose.ui.semantics.Role.RadioButton,
+                                    onClick = { viewModel.setVisualThemeMode(mode) })
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = settings.visualThemeMode == mode,
-                                onClick = { viewModel.setVisualThemeMode(mode) }
+                                onClick = null
                             )
                             Column(modifier = Modifier.padding(start = 6.dp).weight(1f)) {
                                 Text(mode.label, style = MaterialTheme.typography.bodyLarge)
@@ -812,8 +814,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.animateThemeTransitions,
+                        MusicSwitch(label = "Animate theme transitions", checked = settings.animateThemeTransitions,
                             onCheckedChange = viewModel::setAnimateThemeTransitions
                         )
                     }
@@ -830,8 +831,7 @@ fun SettingsScreen(
                             text = "Expand \"Up next\" to half screen when scrolled",
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
-                            checked = settings.expandUpNextOnScroll,
+                        MusicSwitch(label = "Expand Up Next", checked = settings.expandUpNextOnScroll,
                             onCheckedChange = { viewModel.setExpandUpNextOnScroll(it) }
                         )
                     }
@@ -843,8 +843,7 @@ fun SettingsScreen(
                             text = "Dynamic accent color from album art",
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
-                            checked = settings.dynamicThemeFromAlbumArt,
+                        MusicSwitch(label = "Album artwork accent", checked = settings.dynamicThemeFromAlbumArt,
                             onCheckedChange = { viewModel.setDynamicThemeFromAlbumArt(it) }
                         )
                     }
@@ -883,19 +882,15 @@ fun SettingsScreen(
                             text = "Animate album art/title when the track changes",
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
-                            checked = settings.trackTransitionEnabled,
+                        MusicSwitch(label = "Track transitions", checked = settings.trackTransitionEnabled,
                             onCheckedChange = { viewModel.setTrackTransitionEnabled(it) }
                         )
                     }
                     if (settings.trackTransitionEnabled) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                            Text(
-                                text = "Transition speed: ${settings.trackTransitionDurationMs}ms",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Slider(
+                            SettingSlider(
+                                label = "Transition duration", readout = "${settings.trackTransitionDurationMs} ms",
+                                increment = 25f,
                                 value = settings.trackTransitionDurationMs.toFloat(),
                                 onValueChange = { viewModel.setTrackTransitionDurationMs(it.roundToInt()) },
                                 valueRange = 100f..1000f
@@ -910,8 +905,7 @@ fun SettingsScreen(
                             text = "Sync volume slider with system volume",
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
-                            checked = settings.syncVolumeWithSystem,
+                        MusicSwitch(label = "Sync volume with system", checked = settings.syncVolumeWithSystem,
                             onCheckedChange = { viewModel.setSyncVolumeWithSystem(it) }
                         )
                     }
@@ -943,8 +937,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.neomorphismEnabled,
+                        MusicSwitch(label = "Neomorphism", checked = settings.neomorphismEnabled,
                             onCheckedChange = viewModel::setNeomorphismEnabled
                         )
                     }
@@ -1006,8 +999,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.glassmorphismNowPlaying,
+                        MusicSwitch(label = "Glass player", checked = settings.glassmorphismNowPlaying,
                             onCheckedChange = viewModel::setGlassmorphismNowPlaying
                         )
                     }
@@ -1133,8 +1125,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Automatically continue Up Next", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = settings.aiDjEnabled,
+                        MusicSwitch(label = "Smart Queue", checked = settings.aiDjEnabled,
                             onCheckedChange = { viewModel.setAiDjEnabled(it) }
                         )
                     }
@@ -1166,8 +1157,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.gaplessPlaybackEnabled,
+                        MusicSwitch(label = "Gapless playback", checked = settings.gaplessPlaybackEnabled,
                             onCheckedChange = viewModel::setGaplessPlaybackEnabled
                         )
                     }
@@ -1185,15 +1175,9 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "Crossfade") {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Text(
-                            text = if (settings.crossfadeDurationMs == 0) {
-                                "Off"
-                            } else {
-                                "${settings.crossfadeDurationMs / 1000f}s"
-                            },
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
+                        SettingSlider(
+                            label = "Fade duration", readout = if (settings.crossfadeDurationMs == 0) "Off" else "${settings.crossfadeDurationMs / 1000f} s",
+                            increment = 1000f,
                             value = settings.crossfadeDurationMs.toFloat(),
                             onValueChange = { viewModel.setCrossfadeDurationMs(it.roundToInt()) },
                             valueRange = 0f..8000f,
@@ -1217,8 +1201,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Show a waveform on Now Playing", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = settings.audioVisualizerEnabled,
+                        MusicSwitch(label = "Audio visualizer", checked = settings.audioVisualizerEnabled,
                             onCheckedChange = { viewModel.setAudioVisualizerEnabled(it) }
                         )
                     }
@@ -1278,15 +1261,9 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
                     ) {
-                        Text(
-                            text = when (settings.streamCacheLimitMb) {
-                                0 -> "Cache limit: Off (0 MB)"
-                                1024 -> "Cache limit: 1.0 GB"
-                                else -> "Cache limit: ${settings.streamCacheLimitMb} MB"
-                            },
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
+                        SettingSlider(
+                            label = "Cache limit", readout = when (settings.streamCacheLimitMb) { 0 -> "Off"; 1024 -> "1 GB"; else -> "${settings.streamCacheLimitMb} MB" },
+                            increment = 64f,
                             value = settings.streamCacheLimitMb.toFloat(),
                             onValueChange = { raw ->
                                 val snapped = ((raw / 64f).roundToInt() * 64).coerceIn(0, 1024)
@@ -1390,8 +1367,7 @@ fun SettingsScreen(
                                 Text("Reset")
                             }
                         }
-                        Switch(
-                            checked = eqEnabled,
+                        MusicSwitch(label = "Equalizer", checked = eqEnabled,
                             onCheckedChange = { equalizerViewModel.setEnabled(it) },
                             enabled = eqSupported || bassSupported
                         )
@@ -1454,7 +1430,7 @@ fun SettingsScreen(
                                 simpleBands.forEach { (label, band) ->
                                     CircularKnob(
                                         label = label,
-                                        valueLabel = "${if (band.levelMillibel >= 0) "+" else ""}${band.levelMillibel / 100}dB",
+                                        valueLabel = "%+.1f dB".format(band.levelMillibel / 100f),
                                         value = band.levelMillibel.toFloat(),
                                         valueRange = band.minLevelMillibel.toFloat()..band.maxLevelMillibel.toFloat(),
                                         onValueChange = { equalizerViewModel.setBandLevel(band.index, it.toInt()) },
@@ -1465,12 +1441,9 @@ fun SettingsScreen(
                         } else {
                             eqBands.forEach { band ->
                                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                    Text(
-                                        text = formatBandFrequency(band.centerFreqHz),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Slider(
+                                    SettingSlider(
+                                        label = formatBandFrequency(band.centerFreqHz), readout = "%+.1f dB".format(band.levelMillibel / 100f),
+                                        increment = 50f,
                                         value = band.levelMillibel.toFloat(),
                                         onValueChange = {
                                             equalizerViewModel.setBandLevel(band.index, it.toInt())
@@ -1484,12 +1457,9 @@ fun SettingsScreen(
 
                         if (bassSupported) {
                             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                Text(
-                                    text = "Bass boost",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Slider(
+                                SettingSlider(
+                                    label = "Bass boost", readout = "${(bassStrength / 10f).roundToInt()}%",
+                                    increment = 10f,
                                     value = bassStrength.toFloat(),
                                     onValueChange = { equalizerViewModel.setBassBoostStrength(it.toInt()) },
                                     valueRange = 0f..1000f,
@@ -1516,17 +1486,14 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Enable volume booster", modifier = Modifier.weight(1f))
-                            Switch(
-                                checked = volumeBoostEnabled,
+                            MusicSwitch(label = "Volume booster", checked = volumeBoostEnabled,
                                 onCheckedChange = { equalizerViewModel.setVolumeBoostEnabled(it) }
                             )
                         }
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                            Text(
-                                text = "Boost: $volumeBoostPercent%",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Slider(
+                            SettingSlider(
+                                label = "Volume boost", readout = "$volumeBoostPercent%",
+                                increment = 1f,
                                 value = volumeBoostPercent.toFloat(),
                                 onValueChange = { equalizerViewModel.setVolumeBoostPercent(it.roundToInt()) },
                                 valueRange = 100f..200f,
@@ -1701,8 +1668,8 @@ private fun CacheSwipeToConfirm(onConfirmed: () -> Unit) {
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            text = "Swipe to clear cache  →",
-            modifier = Modifier.align(Alignment.Center),
+            text = "Slide to clear cache",
+            modifier = Modifier.align(Alignment.Center).padding(start = 48.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge
         )
@@ -1767,7 +1734,8 @@ private fun SettingsCategoryHeader(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f))
+            .background(if (expanded) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .93f))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1794,21 +1762,12 @@ private fun SettingsCategoryHeader(
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp)
+        .background(MaterialTheme.colorScheme.surface.copy(alpha = .9f), RoundedCornerShape(18.dp))
+        .padding(vertical = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         content()
-
-        HorizontalDivider(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, top = 12.dp),
-            thickness = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
-        )
     }
 }
 
@@ -1902,6 +1861,13 @@ private fun LiquidColorPicker(
             Canvas(
                 modifier = Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(8.dp))
                     .pointerInput(Unit) {
+                        detectTapGestures {
+                            saturation = (it.x / size.width).coerceIn(0f, 1f)
+                            value = (1f - it.y / size.height).coerceIn(0f, 1f)
+                            emitColor()
+                        }
+                    }
+                    .pointerInput(Unit) {
                         fun update(pos: Offset) {
                             saturation = (pos.x / size.width).coerceIn(0f, 1f)
                             value = (1f - pos.y / size.height).coerceIn(0f, 1f)
@@ -1919,7 +1885,10 @@ private fun LiquidColorPicker(
                 drawCircle(Color(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))), 4.dp.toPx(), center)
             }
             Canvas(
-                modifier = Modifier.width(30.dp).fillMaxSize().clip(RoundedCornerShape(4.dp))
+                modifier = Modifier.width(48.dp).fillMaxSize().clip(RoundedCornerShape(12.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures { hue = (it.y / size.height).coerceIn(0f, 1f) * 360f; emitColor() }
+                    }
                     .pointerInput(Unit) {
                         fun update(y: Float) { hue = (y / size.height).coerceIn(0f, 1f) * 360f; emitColor() }
                         detectDragGestures(onDragStart = { update(it.y) }, onDrag = { change, _ -> update(change.position.y) })
@@ -1949,7 +1918,10 @@ private fun LiquidColorPicker(
         }
         Text(text = "Opacity " + (alpha * 100).roundToInt() + "%", style = MaterialTheme.typography.labelMedium)
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(5.dp))
+            modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures { alpha = (it.x / size.width).coerceIn(0f, 1f); emitColor() }
+                }
                 .pointerInput(Unit) {
                     fun update(x: Float) { alpha = (x / size.width).coerceIn(0f, 1f); emitColor() }
                     detectDragGestures(onDragStart = { update(it.x) }, onDrag = { change, _ -> update(change.position.x) })

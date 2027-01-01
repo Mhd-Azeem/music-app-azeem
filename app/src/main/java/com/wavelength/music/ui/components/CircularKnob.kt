@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -26,8 +29,8 @@ fun CircularKnob(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .18f)
+    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .35f)
     val rangeSize = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: 1f
     val sweepFraction = ((value - valueRange.start) / rangeSize).coerceIn(0f, 1f)
     val currentValue = rememberUpdatedState(value)
@@ -36,19 +39,35 @@ fun CircularKnob(
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
         Canvas(
             modifier = Modifier
-                .size(64.dp)
+                .size(78.dp)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueLabel
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(valueRange), valueRange)
+                    if (enabled) setProgress { target ->
+                        currentOnValueChange.value(target.coerceIn(valueRange))
+                        true
+                    } else disabled()
+                }
+                .padding(7.dp)
                 .pointerInput(enabled, valueRange) {
                     if (!enabled) return@pointerInput
-                    detectDragGestures { change, dragAmount ->
+                    var position = currentValue.value
+                    detectDragGestures(onDragStart = { position = currentValue.value }) { change, dragAmount ->
                         change.consume()
                         val delta = -dragAmount.y / 200f * rangeSize
-                        val newValue = (currentValue.value + delta)
+                        position = (position + delta)
                             .coerceIn(valueRange.start, valueRange.endInclusive)
-                        currentOnValueChange.value(newValue)
+                        currentOnValueChange.value(position)
                     }
                 }
         ) {
-            val strokeWidth = 6.dp.toPx()
+            val strokeWidth = 5.dp.toPx()
+            drawCircle(activeColor.copy(alpha = .12f), size.minDimension * .39f)
+            val angle = Math.toRadians(135.0 + 270.0 * sweepFraction)
+            val tip = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+            drawLine(activeColor, center + tip * (size.width * .17f), center + tip * (size.width * .32f),
+                3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
             drawArc(
                 color = trackColor,
                 startAngle = 135f,
@@ -65,6 +84,6 @@ fun CircularKnob(
             )
         }
         Text(label, style = MaterialTheme.typography.labelSmall)
-        Text(valueLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ControlValue(valueLabel, enabled)
     }
 }

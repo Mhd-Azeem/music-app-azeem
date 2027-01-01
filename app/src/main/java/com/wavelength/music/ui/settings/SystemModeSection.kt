@@ -42,7 +42,7 @@ internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMo
         Text(if (minimal) "Return to the complete AzMusic visual experience." else
             "Switch to a lightweight red-and-black interface while keeping all music features and Live Island.")
         Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF350B10)).onSizeChanged { width = it.width.toFloat() }
+            .background(MaterialTheme.colorScheme.primaryContainer).onSizeChanged { width = it.width.toFloat() }
             .semantics {
                 contentDescription = "Swipe to $action"
                 onClick(label = "Switch mode") { request(); true }
@@ -52,9 +52,9 @@ internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMo
                     request(); true
                 } else false
             }.focusable(), contentAlignment = Alignment.CenterStart) {
-            Text("Swipe to $action  →", Modifier.align(Alignment.Center), color = Color.White)
+            Text("Slide to $action", Modifier.align(Alignment.Center).padding(start = 52.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
             Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }.size(56.dp)
-                .clip(RoundedCornerShape(28.dp)).background(Color(0xFFE53935))
+                .clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primary)
                 .pointerInput(mode, travel) {
                     detectHorizontalDragGestures(
                         onDragCancel = { offset = 0f },
@@ -68,7 +68,7 @@ internal fun SystemModeSection(mode: AppExperienceMode, onMode: (AppExperienceMo
                         change.consume()
                         offset = (offset + delta).coerceIn(0f, travel)
                     }
-                }, contentAlignment = Alignment.Center) { Text("→", color = Color.White) }
+                }, contentAlignment = Alignment.Center) { Text("→", color = MaterialTheme.colorScheme.onPrimary) }
         }
     }
 }

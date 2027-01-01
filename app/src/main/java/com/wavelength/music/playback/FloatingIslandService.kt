@@ -197,6 +197,7 @@ class FloatingIslandService : Service() {
         }
 
         progress = SeekBar(this).apply {
+            styleTimeline()
             max = 1000
             visibility = View.GONE
             setPadding(0, 0, 0, 0)

@@ -27,7 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -80,8 +80,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import com.wavelength.music.ui.components.MusicSlider
+import com.wavelength.music.ui.components.ControlValue
+import com.wavelength.music.ui.components.glassFraction
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.graphics.luminance
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -212,7 +216,7 @@ fun NowPlayingScreen(
             null
         }
     }
-    val accentTarget = dynamicAccent ?: MaterialTheme.colorScheme.primary
+    val accentTarget = dynamicAccent?.takeIf { it.luminance() >= .32f } ?: MaterialTheme.colorScheme.primary
     val accentColor by androidx.compose.animation.animateColorAsState(
         targetValue = accentTarget,
         animationSpec = tween(if (minimal) 0 else 360),
@@ -1076,8 +1080,10 @@ fun NowPlayingScreen(
                     }
                 }
 
+                var glassPreview by remember(track?.id, state.currentIndex, state.durationMs) { mutableStateOf<Long?>(null) }
+                val shownTime = glassPreview ?: state.positionMs
                 val progressFraction = if (state.durationMs > 0L) {
-                    (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+                    (shownTime.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
                 } else 0f
                 val lowerGlassShape = remember {
                     normalizedSmoothClosedShape(UiDesignConfig.GLASS_LOWER_PANEL_SHAPE_POINTS)
@@ -1113,39 +1119,47 @@ fun NowPlayingScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = UiDesignConfig.GLASS_SEEK_HORIZONTAL_PADDING_DP.dp)
                                 .height(if (compactHeightLayout) 74.dp else 92.dp)
-                                // Keep tap-to-seek, and also let the thumb follow a finger dragged
-                                // continuously across the curved Glass timeline.
-                                .pointerInput(state.durationMs) {
-                                    detectTapGestures { offset ->
-                                        if (state.durationMs > 0L) {
-                                            val p = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                            viewModel.seekTo((state.durationMs * p).toLong())
+                                .semantics {
+                                    contentDescription = "Playback position"
+                                    stateDescription = formatMillis(shownTime)
+                                    progressBarRangeInfo = ProgressBarRangeInfo(progressFraction, 0f..1f)
+                                    if (state.durationMs > 0L) {
+                                        setProgress { fraction ->
+                                            viewModel.seekTo((state.durationMs * fraction.coerceIn(0f, 1f)).toLong())
+                                            true
                                         }
+                                    } else disabled()
+                                }
+                                .pointerInput(track?.id, state.currentIndex, state.durationMs) {
+                                    if (state.durationMs <= 0L) return@pointerInput
+                                    detectTapGestures { point ->
+                                        viewModel.seekTo((state.durationMs * glassFraction(point.x, size.width.toFloat())).toLong())
                                     }
                                 }
-                                .pointerInput(state.durationMs) {
-                                    detectDragGestures(
-                                        onDragStart = { offset ->
-                                            if (state.durationMs > 0L) {
-                                                val p = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                                viewModel.seekTo((state.durationMs * p).toLong())
-                                            }
-                                        },
-                                        onDrag = { change, _ ->
-                                            if (state.durationMs > 0L) {
-                                                change.consume()
-                                                val p = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                                viewModel.seekTo((state.durationMs * p).toLong())
-                                            }
+                                .pointerInput(track?.id, state.currentIndex, state.durationMs) {
+                                    val duration = state.durationMs
+                                    if (duration <= 0L) return@pointerInput
+                                    fun preview(x: Float) {
+                                        glassPreview = (duration * glassFraction(x, size.width.toFloat())).toLong()
+                                    }
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { preview(it.x) },
+                                        onDragCancel = { glassPreview = null },
+                                        onDragEnd = {
+                                            glassPreview?.let { viewModel.seekTo(it.coerceIn(0L, duration)) }
+                                            glassPreview = null
                                         }
-                                    )
+                                    ) { change, _ ->
+                                        change.consume()
+                                        preview(change.position.x)
+                                    }
                                 }
                         ) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val startAngle = 202f
                                 val sweepAngle = 136f
-                                val arcSize = Size(size.width, 176.dp.toPx())
-                                val top = -5.dp.toPx()
+                                val arcSize = Size(size.width, (size.height - 24.dp.toPx()) * 2.6f)
+                                val top = 12.dp.toPx()
                                 val baseStroke = UiDesignConfig.GLASS_SEEK_STROKE_DP.dp.toPx()
                                 // Slightly thicker base timeline.
                                 drawArc(
@@ -1196,13 +1210,13 @@ fun NowPlayingScreen(
                                     cx + (arcSize.width / 2f * kotlin.math.cos(angle)).toFloat(),
                                     cy + (arcSize.height / 2f * kotlin.math.sin(angle)).toFloat()
                                 )
-                                val thumbRadius = UiDesignConfig.GLASS_SEEK_THUMB_RADIUS_DP.dp.toPx()
+                                val thumbRadius = (UiDesignConfig.GLASS_SEEK_THUMB_RADIUS_DP + if (glassPreview == null) 0f else 2f).dp.toPx()
                                 drawCircle(glassPlayedGlowColor.copy(alpha = 0.14f), thumbRadius + 9.dp.toPx(), thumb)
                                 drawCircle(glassPlayedGlowColor.copy(alpha = 0.28f), thumbRadius + 5.dp.toPx(), thumb)
                                 drawCircle(glassPlayedGlowColor, thumbRadius, thumb)
                             }
                             Text(
-                                text = formatMillis(state.positionMs),
+                                text = formatMillis(shownTime),
                                 color = Color(0xFF08283A),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.align(Alignment.BottomStart)
@@ -1455,7 +1469,8 @@ fun NowPlayingScreen(
                 Column(modifier = Modifier.fillMaxWidth().padding(top = if (compactHeightLayout) 8.dp else 16.dp)) {
                     var scrubPosition by remember(track?.id, state.currentIndex) { mutableStateOf<Long?>(null) }
                     val displayedPosition = scrubPosition ?: state.positionMs
-                    Slider(
+                    MusicSlider(
+                        label = "Playback position", readout = formatMillis(displayedPosition),
                         value = displayedPosition.toFloat().coerceIn(0f, state.durationMs.toFloat().coerceAtLeast(1f)),
                         enabled = state.durationMs > 0,
                         onValueChange = { scrubPosition = it.toLong() },
@@ -1464,10 +1479,7 @@ fun NowPlayingScreen(
                             scrubPosition = null
                         },
                         valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor
-                        )
+                        accent = accentColor
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1491,10 +1503,11 @@ fun NowPlayingScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = viewModel::toggleShuffle) {
+                    IconButton(onClick = viewModel::toggleShuffle,
+                        modifier = Modifier.background(if (state.shuffleEnabled) accentColor.copy(alpha = .18f) else Color.Transparent, CircleShape)) {
                         Icon(
                             imageVector = Icons.Filled.Shuffle,
-                            contentDescription = "Shuffle",
+                            contentDescription = if (state.shuffleEnabled) "Shuffle on" else "Shuffle off",
                             tint = if (state.shuffleEnabled) accentColor else Color.White
                         )
                     }
@@ -1517,10 +1530,11 @@ fun NowPlayingScreen(
                     IconButton(onClick = viewModel::skipNext) {
                         Icon(Icons.Filled.SkipNext, contentDescription = "Next")
                     }
-                    IconButton(onClick = viewModel::cycleRepeatMode) {
+                    IconButton(onClick = viewModel::cycleRepeatMode,
+                        modifier = Modifier.background(if (state.repeatMode != RepeatMode.OFF) accentColor.copy(alpha = .18f) else Color.Transparent, CircleShape)) {
                         Icon(
                             imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            contentDescription = "Repeat",
+                            contentDescription = when (state.repeatMode) { RepeatMode.ONE -> "Repeat one"; RepeatMode.ALL -> "Repeat all"; else -> "Repeat off" },
                             tint = if (state.repeatMode != RepeatMode.OFF) accentColor else Color.White
                         )
                     }
@@ -1550,18 +1564,18 @@ fun NowPlayingScreen(
                         contentDescription = "Volume",
                         tint = Color.White
                     )
-                    Slider(
-                        value = displayedVolume,
+                    val volumeText = "${(displayedVolume.coerceIn(0f, 1f) * 100).roundToInt()}%"
+                    MusicSlider(
+                        label = if (syncVolumeWithSystem) "System volume" else "Player volume",
+                        readout = volumeText, value = displayedVolume,
                         onValueChange = {
                             if (syncVolumeWithSystem) viewModel.setSystemVolume(it) else viewModel.setVolume(it)
                         },
                         valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor
-                        )
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        accent = accentColor
                     )
+                    ControlValue(volumeText)
                 }
 
             }

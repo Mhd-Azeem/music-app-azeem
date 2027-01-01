@@ -71,6 +71,7 @@ class FloatingBubbleService : Service() {
         title = label(16f, Color.WHITE)
         artist = label(12f, Color.LTGRAY)
         seek = SeekBar(this).apply {
+            styleTimeline()
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, value: Int, fromUser: Boolean) {

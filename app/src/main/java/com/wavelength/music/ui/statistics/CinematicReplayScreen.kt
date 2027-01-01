@@ -267,7 +267,7 @@ internal fun CinematicReplayScreen(viewModel: StatisticsViewModel, openPlaylist:
 private fun ReplayToggle(label: String, checked: Boolean, set: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 8.dp))
-        Switch(checked, set)
+        com.wavelength.music.ui.components.MusicSwitch(checked, set, label)
     }
 }
 
@@ -444,8 +444,11 @@ private fun ReplayStoryScreen(
                             Text(approved.title)
                             Text(if (approved.wave == null) "Generic rhythmic motion" else "Motion follows recorded audio onsets")
                             if (approved.duration > 15_000) {
-                                Slider(trimMs, { trimMs = it }, valueRange = 0f..(approved.duration - 15_000).toFloat())
-                                Text("Clip starts at ${trimMs.toInt() / 1000} sec")
+                                com.wavelength.music.ui.components.SettingSlider(
+                                    label = "Clip start", readout = "%.1f s".format(trimMs / 1000f),
+                                    increment = 100f, value = trimMs, onValueChange = { trimMs = it },
+                                    valueRange = 0f..(approved.duration - 15_000).toFloat()
+                                )
                             }
                             ReplayAudioPreview(Uri.fromFile(approved.file), trimMs.toLong(), task == null, approved.wave) { volumePulse = it }
                             TextButton(enabled = task == null, onClick = { export(15_000, true) }) { Text("Export 15 seconds with soundtrack") }

@@ -275,7 +275,7 @@ internal fun RadioScreen(
                     Text("Radio data saver")
                     Text("Up to 43 MB/hour on supported low-bitrate streams", style = MaterialTheme.typography.bodySmall)
                 }
-                androidx.compose.material3.Switch(checked = dataSaver, onCheckedChange = {
+                com.wavelength.music.ui.components.MusicSwitch(label = "Radio data saver", checked = dataSaver, onCheckedChange = {
                     dataSaver = it
                     RadioStreamDirectory.setDataSaver(context, it)
                 })
